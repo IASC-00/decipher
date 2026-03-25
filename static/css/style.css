@@ -695,3 +695,218 @@ a:hover { text-shadow: 0 0 8px var(--green); }
   .code-block { font-size: 0.8rem; }
   .lang-grid { grid-template-columns: 1fr 1fr; }
 }
+
+/* ── Rank bar (home page) ────────────────────────────────────────────────── */
+
+.rank-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 20px;
+  flex-wrap: wrap;
+}
+
+.rank-label {
+  font-size: 0.62rem;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: .1em;
+  white-space: nowrap;
+}
+
+.rank-name {
+  color: var(--green);
+  font-weight: 700;
+  font-size: 0.85rem;
+  white-space: nowrap;
+  text-shadow: 0 0 8px var(--green);
+  min-width: 90px;
+}
+
+.rank-xp {
+  color: var(--muted);
+  font-size: 0.72rem;
+  white-space: nowrap;
+  margin-right: 4px;
+}
+
+.rank-bar-wrap {
+  flex: 1;
+  min-width: 80px;
+  height: 4px;
+  background: var(--border);
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.rank-bar {
+  height: 100%;
+  background: var(--green);
+  border-radius: 2px;
+  box-shadow: 0 0 6px var(--green);
+  transition: width .6s cubic-bezier(.34,1.56,.64,1);
+  min-width: 4px;
+}
+
+/* ── Achievement toasts ──────────────────────────────────────────────────── */
+
+#toasts {
+  position: fixed;
+  top: 64px;
+  right: 12px;
+  z-index: 9998;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none;
+  max-width: 280px;
+}
+
+.ach-toast {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  background: var(--surface2);
+  border: 1px solid var(--green-dim);
+  border-radius: var(--radius);
+  padding: 14px 16px;
+  box-shadow: 0 4px 24px rgba(0,0,0,.6), 0 0 16px var(--green-glow);
+  opacity: 0;
+  transform: translateX(32px);
+  transition: opacity .35s ease, transform .35s ease;
+  font-family: var(--font-mono);
+}
+
+.ach-toast.ach-show { opacity: 1; transform: translateX(0); }
+
+.rank-toast { border-color: var(--green); box-shadow: 0 4px 24px rgba(0,0,0,.6), 0 0 20px var(--green-glow); }
+
+.ach-toast-icon { font-size: 1.3rem; line-height: 1; flex-shrink: 0; color: var(--green); }
+.ach-toast-label { font-size: 0.6rem; color: var(--green); font-weight: 700; text-transform: uppercase; letter-spacing: .1em; margin-bottom: 2px; }
+.ach-toast-name  { font-size: 0.9rem; font-weight: 700; color: var(--text); }
+.ach-toast-desc  { font-size: 0.7rem; color: var(--muted); margin-top: 2px; }
+
+/* ── Achievements page ───────────────────────────────────────────────────── */
+
+.ach-wrap { max-width: 600px; margin: 0 auto; }
+
+.ach-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  margin-bottom: 28px;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.ach-title {
+  font-size: 1.4rem;
+  font-weight: 700;
+  color: var(--green);
+  font-family: var(--font-mono);
+  text-shadow: 0 0 20px rgba(57,255,20,.2);
+  margin-bottom: 4px;
+}
+
+.ach-subtitle { font-size: 0.78rem; color: var(--muted); }
+.ach-rank { color: var(--green); }
+
+.ach-count {
+  font-size: 0.82rem;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  white-space: nowrap;
+}
+
+.ach-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-bottom: 28px;
+}
+
+@media (max-width: 480px) {
+  .ach-grid { grid-template-columns: 1fr; }
+}
+
+.ach-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 16px 14px;
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  transition: border-color .2s;
+}
+
+.ach-card.earned { border-color: rgba(57,255,20,.2); }
+.ach-card.earned:hover { border-color: var(--green); }
+.ach-card.locked { opacity: 0.35; }
+
+.ach-card-icon { font-size: 1.3rem; line-height: 1; flex-shrink: 0; color: var(--green); }
+.ach-card.locked .ach-card-icon { color: var(--border); font-size: 1rem; }
+.ach-card-body { min-width: 0; }
+.ach-card-name { font-size: 0.85rem; font-weight: 700; margin-bottom: 3px; font-family: var(--font-ui); }
+.ach-card-desc { font-size: 0.72rem; color: var(--muted); line-height: 1.45; font-family: var(--font-mono); }
+.ach-card-date { font-size: 0.65rem; color: var(--green); margin-top: 6px; font-weight: 700; }
+
+/* ── Mobile improvements ─────────────────────────────────────────────────── */
+
+@media (max-width: 600px) {
+  .main { padding: 20px 12px 80px; }
+
+  .nav { padding: 0 12px; height: 50px; }
+
+  .boot-screen { padding: 12px 14px; }
+  .boot-line { font-size: 0.8rem; }
+
+  .lang-grid { grid-template-columns: 1fr 1fr; gap: 8px; }
+  .lang-btn { padding: 16px 10px; }
+  .lb-icon { font-size: 1.2rem; }
+  .lb-name { font-size: 0.82rem; }
+  .lb-sub  { font-size: 0.62rem; }
+
+  .hud { gap: 10px; padding: 10px 12px; }
+  .hud-timer, .hud-score { min-width: 40px; }
+  .timer-val, #score-val { font-size: 1.2rem; }
+
+  .code-block {
+    font-size: 0.78rem;
+    padding: 14px 12px;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .puzzle-title { font-size: 1rem; }
+
+  .answer-area { padding-left: 12px; }
+  .answer-input { font-size: 0.95rem; padding: 12px 6px; }
+  .submit-btn { padding: 12px 14px; font-size: 0.78rem; }
+
+  .result-stats { grid-template-columns: 1fr 1fr; }
+  .rs-num { font-size: 1.4rem; }
+
+  #toasts { right: 8px; max-width: calc(100vw - 16px); }
+}
+
+/* ── Syntax highlighting (highlight.js) ─────────────────────────────────── */
+
+.code-block .hljs { background: transparent; padding: 0; }
+
+/* ── On-demand hint button ───────────────────────────────────────────────── */
+
+.hint-btn {
+  background: transparent;
+  border: 1px dashed var(--green-dim, rgba(57,255,20,.25));
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  padding: 7px 14px;
+  border-radius: 4px;
+  cursor: pointer;
+  margin-bottom: 12px;
+  letter-spacing: .05em;
+  transition: color .15s, border-color .15s;
+  display: inline-block;
+}
+.hint-btn:hover { color: var(--green); border-color: var(--green-dim, rgba(57,255,20,.4)); }

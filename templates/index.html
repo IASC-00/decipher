@@ -11,6 +11,16 @@
     <p class="boot-line">Select mode &amp; language:</p>
   </div>
 
+  <!-- Rank bar -->
+  <div class="rank-row">
+    <span class="rank-label">rank</span>
+    <span class="rank-name">{{ rank }}</span>
+    <span class="rank-xp">{{ total_xp }} XP</span>
+    <div class="rank-bar-wrap">
+      <div class="rank-bar" style="width: {{ rank_pct }}%"></div>
+    </div>
+  </div>
+
   <div class="mode-tabs" id="mode-tabs">
     <button class="mode-tab active" onclick="setMode(0, this)">Ranked</button>
     <button class="mode-tab" onclick="setMode(1, this)">Practice</button>

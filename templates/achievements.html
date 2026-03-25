@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Decipher — Achievements{% endblock %}
+
+{% block content %}
+<div class="ach-wrap">
+  <div class="ach-header">
+    <div>
+      <h1 class="ach-title">// achievements</h1>
+      <p class="ach-subtitle">rank: <span class="ach-rank">{{ rank }}</span> · {{ total_xp }} XP</p>
+    </div>
+    <span class="ach-count">{{ earned_count }} / {{ total_count }}</span>
+  </div>
+
+  <div class="ach-grid">
+    {% for a in achievements %}
+    <div class="ach-card {% if a.earned_at %}earned{% else %}locked{% endif %}">
+      <span class="ach-card-icon">{% if a.earned_at %}{{ a.icon }}{% else %}?{% endif %}</span>
+      <div class="ach-card-body">
+        <div class="ach-card-name">{{ a.name }}</div>
+        <div class="ach-card-desc">{{ a.desc }}</div>
+        {% if a.earned_at %}
+        <div class="ach-card-date">{{ a.earned_at[:10] }}</div>
+        {% endif %}
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+
+  <a href="/" class="back-btn">← back</a>
+</div>
+{% endblock %}

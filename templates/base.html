@@ -4,6 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>{% block title %}Decipher{% endblock %}</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/atom-one-dark.min.css">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
 </head>
 <body>
@@ -13,6 +14,7 @@
       <span class="prompt">~/</span><span class="brand-text">decipher</span><span class="cursor">█</span>
     </a>
     <div class="nav-right">
+      <a href="/achievements" class="nav-link">trophies</a>
       <a href="/scores" class="nav-link">scoreboard</a>
     </div>
   </nav>
@@ -21,6 +23,36 @@
     {% block content %}{% endblock %}
   </main>
 
+  <div id="toasts"></div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+  <script>hljs.configure({ignoreUnescapedHTML: true}); hljs.highlightAll();</script>
   <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+  <script>
+  function showAchievement(a) {
+    const wrap = document.getElementById('toasts');
+    const el = document.createElement('div');
+    el.className = 'ach-toast';
+    el.innerHTML = '<span class="ach-toast-icon">' + a.icon + '</span><div><div class="ach-toast-label">Achievement Unlocked</div><div class="ach-toast-name">' + a.name + '</div><div class="ach-toast-desc">' + a.desc + '</div></div>';
+    wrap.appendChild(el);
+    requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('ach-show')));
+    setTimeout(() => {
+      el.classList.remove('ach-show');
+      setTimeout(() => el.remove(), 400);
+    }, 4200);
+  }
+  function showRankUp(oldRank, newRank) {
+    const wrap = document.getElementById('toasts');
+    const el = document.createElement('div');
+    el.className = 'ach-toast rank-toast';
+    el.innerHTML = '<span class="ach-toast-icon">▲</span><div><div class="ach-toast-label">Rank Up</div><div class="ach-toast-name">' + oldRank + ' → ' + newRank + '</div></div>';
+    wrap.appendChild(el);
+    requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('ach-show')));
+    setTimeout(() => {
+      el.classList.remove('ach-show');
+      setTimeout(() => el.remove(), 400);
+    }, 4500);
+  }
+  </script>
 </body>
 </html>

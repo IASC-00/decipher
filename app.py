@@ -21,6 +21,53 @@ TIME_LIMIT = 60  # seconds per puzzle before auto-fail
 SPEED_BONUS_CAP = 2.0  # max multiplier for fast answers (at 5 seconds)
 SPEED_BONUS_FLOOR = 0.5  # min multiplier (at TIME_LIMIT seconds)
 
+# ── Achievement / Rank system ─────────────────────────────────────────────
+
+ACHIEVEMENTS = {
+    "first_solve": {"name": "Online", "desc": "Solve your first puzzle", "icon": "▶"},
+    "speed_demon": {
+        "name": "Speed Demon",
+        "desc": "Solve a puzzle in under 5 seconds",
+        "icon": "⚡",
+    },
+    "flawless": {
+        "name": "Flawless",
+        "desc": "Complete a session without any mistakes",
+        "icon": "◈",
+    },
+    "score_500": {
+        "name": "Analyst",
+        "desc": "Score 500+ in a single session",
+        "icon": "📊",
+    },
+    "score_1000": {
+        "name": "Operative",
+        "desc": "Score 1000+ in a single session",
+        "icon": "🎯",
+    },
+    "polyglot": {
+        "name": "Polyglot",
+        "desc": "Solve puzzles in 3+ languages in one session",
+        "icon": "🌐",
+    },
+    "comeback": {
+        "name": "Comeback",
+        "desc": "Win a session after taking damage",
+        "icon": "♥",
+    },
+    "hard_solve": {"name": "Cracked", "desc": "Solve a hard puzzle", "icon": "🔓"},
+    "total_50": {"name": "Persistent", "desc": "Solve 50 puzzles total", "icon": "💪"},
+    "total_100": {"name": "Veteran", "desc": "Solve 100 puzzles total", "icon": "💎"},
+}
+
+RANKS = [
+    (0, "Civilian"),
+    (200, "Analyst"),
+    (500, "Specialist"),
+    (1000, "Operative"),
+    (2500, "Ghost"),
+]
+
 
 # ── DB helpers ────────────────────────────────────────────────────────────────
 
@@ -36,6 +83,21 @@ def ensure_db():
         from seed import seed
 
         seed()
+    # Migrate: ensure new tables exist (safe to re-run)
+    conn = get_db()
+    conn.executescript("""
+        CREATE TABLE IF NOT EXISTS player (
+            id INTEGER PRIMARY KEY CHECK (id = 1),
+            total_xp INTEGER DEFAULT 0
+        );
+        INSERT OR IGNORE INTO player (id, total_xp) VALUES (1, 0);
+        CREATE TABLE IF NOT EXISTS achievements (
+            key TEXT PRIMARY KEY,
+            earned_at TEXT NOT NULL
+        );
+    """)
+    conn.commit()
+    conn.close()
 
 
 # ── Scoring ───────────────────────────────────────────────────────────────────
@@ -142,6 +204,130 @@ def get_high_scores(conn, limit=10):
     ).fetchall()
 
 
+def get_rank(total_xp):
+    """Return (rank_name, next_threshold, pct_to_next)."""
+    idx = 0
+    for i, (threshold, _) in enumerate(RANKS):
+        if total_xp >= threshold:
+            idx = i
+    name = RANKS[idx][1]
+    cur_threshold = RANKS[idx][0]
+    if idx + 1 < len(RANKS):
+        next_threshold = RANKS[idx + 1][0]
+        pct = min(
+            100,
+            int((total_xp - cur_threshold) / (next_threshold - cur_threshold) * 100),
+        )
+    else:
+        next_threshold = None
+        pct = 100
+    return name, next_threshold, pct
+
+
+def get_player(conn):
+    """Return player row (creates if missing)."""
+    row = conn.execute("SELECT * FROM player WHERE id=1").fetchone()
+    if not row:
+        conn.execute("INSERT OR IGNORE INTO player (id, total_xp) VALUES (1, 0)")
+        conn.commit()
+        row = conn.execute("SELECT * FROM player WHERE id=1").fetchone()
+    return row
+
+
+def award_xp(conn, points_earned):
+    """Award XP equal to points_earned // 10. Returns (xp_earned, new_total, old_rank, new_rank)."""
+    xp_earned = max(1, points_earned // 10)
+    row = get_player(conn)
+    old_xp = row["total_xp"]
+    new_xp = old_xp + xp_earned
+    conn.execute("UPDATE player SET total_xp=? WHERE id=1", (new_xp,))
+    old_rank = get_rank(old_xp)[0]
+    new_rank = get_rank(new_xp)[0]
+    return xp_earned, new_xp, old_rank, new_rank
+
+
+def check_achievements(conn, session_id, is_correct, time_taken, difficulty):
+    """Check and insert newly earned achievements. Returns list of new ones."""
+    new_achievements = []
+
+    def already(key):
+        return (
+            conn.execute("SELECT 1 FROM achievements WHERE key=?", (key,)).fetchone()
+            is not None
+        )
+
+    def earn(key):
+        if key in ACHIEVEMENTS and not already(key):
+            conn.execute(
+                "INSERT INTO achievements (key, earned_at) VALUES (?,?)",
+                (key, datetime.now().isoformat()),
+            )
+            new_achievements.append({"key": key, **ACHIEVEMENTS[key]})
+
+    total_correct = (
+        conn.execute("SELECT SUM(was_correct) FROM answers").fetchone()[0] or 0
+    )
+
+    if is_correct:
+        if total_correct >= 1:
+            earn("first_solve")
+        if time_taken < 5:
+            earn("speed_demon")
+        if difficulty == 3:
+            earn("hard_solve")
+        if total_correct >= 50:
+            earn("total_50")
+        if total_correct >= 100:
+            earn("total_100")
+
+        # Polyglot: 3+ languages correct in this session
+        sess_langs = conn.execute(
+            """SELECT COUNT(DISTINCT p.language) FROM answers a
+               JOIN puzzles p ON a.puzzle_id = p.id
+               WHERE a.session_id=? AND a.was_correct=1""",
+            (session_id,),
+        ).fetchone()[0]
+        if sess_langs >= 3:
+            earn("polyglot")
+
+    return new_achievements
+
+
+def check_session_achievements(conn, session_id, row, accuracy):
+    """Check achievements that require the full session result."""
+    new_achievements = []
+
+    def already(key):
+        return (
+            conn.execute("SELECT 1 FROM achievements WHERE key=?", (key,)).fetchone()
+            is not None
+        )
+
+    def earn(key):
+        if key in ACHIEVEMENTS and not already(key):
+            conn.execute(
+                "INSERT INTO achievements (key, earned_at) VALUES (?,?)",
+                (key, datetime.now().isoformat()),
+            )
+            new_achievements.append({"key": key, **ACHIEVEMENTS[key]})
+
+    if row["score"] >= 500:
+        earn("score_500")
+    if row["score"] >= 1000:
+        earn("score_1000")
+
+    # Flawless: all puzzles correct (no wrong answers), at least 3 puzzles
+    if row["puzzles_done"] >= 3 and row["correct"] == row["puzzles_done"]:
+        earn("flawless")
+
+    # Comeback: won (all puzzles done) but took some wrong answers
+    wrong_count = row["puzzles_done"] - row["correct"]
+    if wrong_count > 0 and row["puzzles_done"] >= 3:
+        earn("comeback")
+
+    return new_achievements
+
+
 # ── Routes ────────────────────────────────────────────────────────────────────
 
 
@@ -151,8 +337,17 @@ def index():
     conn = get_db()
     scores = get_high_scores(conn, 5)
     puzzle_count = conn.execute("SELECT COUNT(*) FROM puzzles").fetchone()[0]
+    player = get_player(conn)
+    rank_name, _, rank_pct = get_rank(player["total_xp"])
     conn.close()
-    return render_template("index.html", high_scores=scores, puzzle_count=puzzle_count)
+    return render_template(
+        "index.html",
+        high_scores=scores,
+        puzzle_count=puzzle_count,
+        rank=rank_name,
+        total_xp=player["total_xp"],
+        rank_pct=rank_pct,
+    )
 
 
 @app.route("/play")
@@ -260,9 +455,25 @@ def submit():
     )
     update_game_session(conn, sid, points_earned, int(is_correct))
 
+    # XP and achievements
+    xp_earned = 0
+    new_total_xp = 0
+    rank_up = None
+    new_achievements = check_achievements(
+        conn, sid, is_correct, time_taken, p["difficulty"]
+    )
+
+    if is_correct:
+        xp_earned, new_total_xp, old_rank, new_rank = award_xp(conn, points_earned)
+        if old_rank != new_rank:
+            rank_up = {"old": old_rank, "new": new_rank}
+
     game_over = lives <= 0
     if game_over:
         row, accuracy = end_game_session(conn, sid)
+        sess_achievements = check_session_achievements(conn, sid, row, accuracy)
+        new_achievements.extend(sess_achievements)
+        conn.commit()
         conn.close()
         session.pop("game_id", None)
         return jsonify(
@@ -276,9 +487,13 @@ def submit():
                 "final_score": row["score"],
                 "final_puzzles": row["puzzles_done"],
                 "final_accuracy": accuracy,
+                "new_achievements": new_achievements,
+                "rank_up": rank_up,
+                "xp_earned": xp_earned,
             }
         )
 
+    conn.commit()
     conn.close()
     return jsonify(
         {
@@ -288,6 +503,9 @@ def submit():
             "points_earned": points_earned,
             "lives": lives,
             "game_over": False,
+            "new_achievements": new_achievements,
+            "rank_up": rank_up,
+            "xp_earned": xp_earned,
         }
     )
 
@@ -299,6 +517,39 @@ def scores():
     all_scores = get_high_scores(conn, 20)
     conn.close()
     return render_template("scores.html", scores=all_scores)
+
+
+@app.route("/achievements")
+def achievements_page():
+    ensure_db()
+    conn = get_db()
+    earned_rows = conn.execute("SELECT key, earned_at FROM achievements").fetchall()
+    earned = {r["key"]: r["earned_at"] for r in earned_rows}
+    player = get_player(conn)
+    rank_name, _, rank_pct = get_rank(player["total_xp"])
+    conn.close()
+
+    all_achievements = []
+    for key, meta in ACHIEVEMENTS.items():
+        all_achievements.append(
+            {
+                "key": key,
+                "name": meta["name"],
+                "desc": meta["desc"],
+                "icon": meta["icon"],
+                "earned_at": earned.get(key),
+            }
+        )
+
+    return render_template(
+        "achievements.html",
+        achievements=all_achievements,
+        earned_count=len(earned),
+        total_count=len(ACHIEVEMENTS),
+        rank=rank_name,
+        total_xp=player["total_xp"],
+        rank_pct=rank_pct,
+    )
 
 
 ensure_db()  # run at startup so Render seeds on first boot

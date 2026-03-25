@@ -42,7 +42,7 @@
   <h2 class="puzzle-title">{{ puzzle.title }}</h2>
 
   <!-- Code block -->
-  <pre class="code-block"><code>{{ puzzle.snippet }}</code></pre>
+  <pre class="code-block"><code class="language-{{ puzzle.language }}">{{ puzzle.snippet }}</code></pre>
 
   <!-- Answer input -->
   <div class="answer-area" id="answer-area">
@@ -60,7 +60,10 @@
     <button class="submit-btn" id="submit-btn" onclick="submitAnswer()">enter</button>
   </div>
 
-  <p class="hint-text" id="hint-text" hidden>💡 {{ puzzle.hint }}</p>
+  {% if puzzle.hint %}
+  <button class="hint-btn" id="hint-btn" onclick="showHint()">💡 hint</button>
+  {% endif %}
+  <p class="hint-text" id="hint-text" hidden>{{ puzzle.hint }}</p>
 
   <!-- Feedback panel -->
   <div class="feedback-panel" id="feedback" hidden>
@@ -112,8 +115,7 @@ function startTimer() {
     }
     // Show hint at 30s
     if (!hintShown && elapsed >= 30) {
-      hintShown = true;
-      document.getElementById('hint-text').hidden = false;
+      showHint();
     }
     // Auto-fail at 0 (not in practice mode)
     if (!PRACTICE && remaining <= 0 && !answered) {
@@ -121,6 +123,14 @@ function startTimer() {
       submitAnswer(true);
     }
   }, 200);
+}
+
+function showHint() {
+  if (hintShown) return;
+  hintShown = true;
+  document.getElementById('hint-text').hidden = false;
+  const btn = document.getElementById('hint-btn');
+  if (btn) btn.style.display = 'none';
 }
 
 startTimer();
@@ -197,6 +207,17 @@ function showFeedback(data, timeout) {
 
   panel.hidden = false;
   panel.scrollIntoView({behavior: 'smooth', block: 'nearest'});
+
+  // Achievement toasts
+  if (data.new_achievements && data.new_achievements.length) {
+    data.new_achievements.forEach((a, i) => {
+      setTimeout(() => showAchievement(a), i * 700);
+    });
+  }
+  if (data.rank_up) {
+    const delay = (data.new_achievements ? data.new_achievements.length : 0) * 700;
+    setTimeout(() => showRankUp(data.rank_up.old, data.rank_up.new), delay);
+  }
 }
 
 // Enter key to submit

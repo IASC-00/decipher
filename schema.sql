@@ -43,3 +43,17 @@ CREATE TABLE IF NOT EXISTS high_scores (
     accuracy    INTEGER NOT NULL,        -- percent
     achieved_at TEXT NOT NULL
 );
+
+-- Player profile (global XP and stats)
+CREATE TABLE IF NOT EXISTS player (
+    id          INTEGER PRIMARY KEY CHECK (id = 1),
+    total_xp    INTEGER DEFAULT 0
+);
+
+-- Earned achievements
+CREATE TABLE IF NOT EXISTS achievements (
+    key         TEXT PRIMARY KEY,
+    earned_at   TEXT NOT NULL
+);
+
+INSERT OR IGNORE INTO player (id, total_xp) VALUES (1, 0);
