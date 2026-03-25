@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}Decipher — Run Complete{% endblock %}
+
+{% block content %}
+<div class="result-wrap">
+
+  <div class="result-header">
+    <p class="result-type {{ 'victory' if reason == 'complete' else 'gameover' }}">
+      {{ '[ VICTORY ]' if reason == 'complete' else '[ GAME OVER ]' }}
+    </p>
+    <p class="result-tag">{{ 'All puzzles cleared.' if reason == 'complete' else 'Out of lives.' }}</p>
+  </div>
+
+  <div class="result-stats">
+    <div class="rs-card big">
+      <span class="rs-num">{{ score }}</span>
+      <span class="rs-label">final score</span>
+    </div>
+    <div class="rs-card">
+      <span class="rs-num">{{ puzzles_done }}</span>
+      <span class="rs-label">puzzles solved</span>
+    </div>
+    <div class="rs-card">
+      <span class="rs-num">{{ correct }}</span>
+      <span class="rs-label">correct</span>
+    </div>
+    <div class="rs-card">
+      <span class="rs-num">{{ accuracy }}%</span>
+      <span class="rs-label">accuracy</span>
+    </div>
+  </div>
+
+  <div class="result-actions">
+    <a href="/play?lang=all" class="continue-btn">Play again</a>
+    <a href="/scores" class="scores-link">Scoreboard</a>
+    <a href="/" class="scores-link">Home</a>
+  </div>
+
+</div>
+{% endblock %}

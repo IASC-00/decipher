@@ -1,0 +1,207 @@
+{% extends "base.html" %}
+{% block title %}Decipher — Puzzle #{{ puzzle.id }}{% endblock %}
+
+{% block content %}
+<div class="puzzle-wrap">
+
+  <!-- HUD row -->
+  <div class="hud">
+    <div class="hud-lives">
+      {% if practice %}
+        <span class="practice-badge">practice mode</span>
+      {% else %}
+        {% for i in range(lives) %}<span class="life-dot live">♥</span>{% endfor %}
+        {% for i in range(3 - lives) %}<span class="life-dot dead">♡</span>{% endfor %}
+      {% endif %}
+    </div>
+    <div class="hud-timer" id="timer-display" {% if practice %}style="visibility:hidden"{% endif %}>
+      <span class="timer-label">time</span>
+      <span class="timer-val" id="timer-val">{{ time_limit }}</span>
+    </div>
+    <div class="hud-score">
+      <span class="score-label">score</span>
+      <span class="score-val" id="score-val">{{ score }}</span>
+    </div>
+  </div>
+
+  <!-- Timer bar -->
+  <div class="timer-bar-wrap">
+    <div class="timer-bar" id="timer-bar"></div>
+  </div>
+
+  <!-- Puzzle header -->
+  <div class="puzzle-meta">
+    <span class="pill pill-lang pill-{{ puzzle.language }}">{{ puzzle.language }}</span>
+    <span class="pill pill-type">{{ puzzle.type }}</span>
+    <span class="pill pill-diff diff-{{ puzzle.difficulty }}">
+      {% if puzzle.difficulty == 1 %}easy{% elif puzzle.difficulty == 2 %}medium{% else %}hard{% endif %}
+    </span>
+    <span class="pill pill-pts">+{{ puzzle.points }} base</span>
+  </div>
+
+  <h2 class="puzzle-title">{{ puzzle.title }}</h2>
+
+  <!-- Code block -->
+  <pre class="code-block"><code>{{ puzzle.snippet }}</code></pre>
+
+  <!-- Answer input -->
+  <div class="answer-area" id="answer-area">
+    <span class="prompt-prefix">→ </span>
+    <input
+      type="text"
+      class="answer-input"
+      id="answer-input"
+      placeholder="type your answer..."
+      autocomplete="off"
+      autocorrect="off"
+      spellcheck="false"
+      autofocus
+    >
+    <button class="submit-btn" id="submit-btn" onclick="submitAnswer()">enter</button>
+  </div>
+
+  <p class="hint-text" id="hint-text" hidden>💡 {{ puzzle.hint }}</p>
+
+  <!-- Feedback panel -->
+  <div class="feedback-panel" id="feedback" hidden>
+    <div class="fb-header">
+      <span class="fb-icon" id="fb-icon"></span>
+      <span class="fb-label" id="fb-label"></span>
+      <span class="fb-pts" id="fb-pts"></span>
+    </div>
+    <div class="fb-answer" id="fb-answer"></div>
+    <div class="fb-explanation" id="fb-explanation"></div>
+    <div class="fb-actions" id="fb-actions">
+      <a class="continue-btn" href="/puzzle">Next puzzle →</a>
+    </div>
+  </div>
+
+</div>
+
+<script>
+const PUZZLE_ID  = {{ puzzle.id }};
+const TIME_LIMIT = {{ time_limit }};
+const LANG       = "{{ lang }}";
+const PRACTICE   = {{ 'true' if practice else 'false' }};
+let startTime    = Date.now();
+let timerInterval;
+let answered     = false;
+let hintShown    = false;
+
+// ── Timer ─────────────────────────────────────────────────────────────────
+
+function startTimer() {
+  timerInterval = setInterval(() => {
+    const elapsed = (Date.now() - startTime) / 1000;
+    const remaining = Math.max(0, TIME_LIMIT - elapsed);
+    document.getElementById('timer-val').textContent = Math.ceil(remaining);
+    const pct = (remaining / TIME_LIMIT) * 100;
+    const bar = document.getElementById('timer-bar');
+    const timerNum = document.getElementById('timer-val');
+    bar.style.width = pct + '%';
+    // Color shift as time runs out
+    if (pct < 25) {
+      bar.className = 'timer-bar danger';
+      timerNum.className = 'timer-val danger';
+    } else if (pct < 50) {
+      bar.className = 'timer-bar warning';
+      timerNum.className = 'timer-val warning';
+    } else {
+      bar.className = 'timer-bar';
+      timerNum.className = 'timer-val';
+    }
+    // Show hint at 30s
+    if (!hintShown && elapsed >= 30) {
+      hintShown = true;
+      document.getElementById('hint-text').hidden = false;
+    }
+    // Auto-fail at 0 (not in practice mode)
+    if (!PRACTICE && remaining <= 0 && !answered) {
+      clearInterval(timerInterval);
+      submitAnswer(true);
+    }
+  }, 200);
+}
+
+startTimer();
+
+// ── Submit ────────────────────────────────────────────────────────────────
+
+async function submitAnswer(timeout = false) {
+  if (answered) return;
+  answered = true;
+  clearInterval(timerInterval);
+
+  const timeTaken = (Date.now() - startTime) / 1000;
+  const userAnswer = timeout ? '' : document.getElementById('answer-input').value.trim();
+
+  document.getElementById('answer-input').disabled = true;
+  document.getElementById('submit-btn').disabled = true;
+
+  const res  = await fetch('/submit', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({
+      puzzle_id: PUZZLE_ID,
+      answer: userAnswer,
+      time_taken: timeTaken
+    })
+  });
+  const data = await res.json();
+
+  showFeedback(data, timeout);
+}
+
+function showFeedback(data, timeout) {
+  const panel = document.getElementById('feedback');
+  panel.className = 'feedback-panel ' + (data.correct ? 'is-correct' : 'is-wrong');
+  document.getElementById('fb-icon').textContent  = data.correct ? '✓' : '✗';
+  document.getElementById('fb-label').textContent = timeout ? 'Time\'s up!' : (data.correct ? 'Correct!' : 'Wrong.');
+  document.getElementById('fb-label').className   = 'fb-label ' + (data.correct ? 'correct' : 'wrong');
+  document.getElementById('fb-icon').className    = 'fb-icon ' + (data.correct ? 'correct' : 'wrong');
+
+  if (data.correct) {
+    document.getElementById('fb-pts').textContent = '+' + data.points_earned + ' pts';
+    const scoreEl = document.getElementById('score-val');
+    scoreEl.textContent = parseInt(scoreEl.textContent) + data.points_earned;
+    scoreEl.classList.remove('score-pop');
+    void scoreEl.offsetWidth; // reflow to restart animation
+    scoreEl.classList.add('score-pop');
+  } else {
+    document.getElementById('fb-answer').textContent = 'Answer: ' + data.correct_answer;
+    // Animate heart breaking
+    const dots = document.querySelectorAll('.life-dot');
+    const livesLeft = data.lives;
+    const breakIdx = livesLeft; // the one that just broke
+    if (dots[breakIdx]) {
+      dots[breakIdx].classList.add('breaking');
+      setTimeout(() => {
+        dots[breakIdx].className = 'life-dot dead';
+        dots[breakIdx].textContent = '♡';
+      }, 400);
+    }
+  }
+
+  document.getElementById('fb-explanation').textContent = data.explanation;
+
+  if (data.game_over) {
+    document.getElementById('fb-actions').innerHTML = `
+      <div class="game-over-panel">
+        <p class="go-title">GAME OVER</p>
+        <p class="go-stats">Score: <strong>${data.final_score}</strong> &nbsp;|&nbsp; Puzzles: ${data.final_puzzles} &nbsp;|&nbsp; Accuracy: ${data.final_accuracy}%</p>
+        <a class="continue-btn" href="/play?lang=${LANG}">Play again</a>
+        <a class="scores-link" href="/scores">Scoreboard</a>
+      </div>
+    `;
+  }
+
+  panel.hidden = false;
+  panel.scrollIntoView({behavior: 'smooth', block: 'nearest'});
+}
+
+// Enter key to submit
+document.getElementById('answer-input').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') submitAnswer();
+});
+</script>
+{% endblock %}

@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% block title %}Decipher — Read Code. Beat the Clock.{% endblock %}
+
+{% block content %}
+<div class="home-wrap">
+  <div class="boot-screen">
+    <p class="boot-line">DECIPHER v1.0 — Code Reading Challenge</p>
+    <p class="boot-line dim">{{ puzzle_count }} puzzles loaded.</p>
+    <p class="boot-line dim">Ranked: 3 lives, timer on. Practice: no timer, infinite lives.</p>
+    <p class="boot-line">&nbsp;</p>
+    <p class="boot-line">Select mode &amp; language:</p>
+  </div>
+
+  <div class="mode-tabs" id="mode-tabs">
+    <button class="mode-tab active" onclick="setMode(0, this)">Ranked</button>
+    <button class="mode-tab" onclick="setMode(1, this)">Practice</button>
+  </div>
+
+  <div class="lang-grid" id="lang-grid">
+    <a href="/play?lang=all" class="lang-btn">
+      <span class="lb-icon">∞</span>
+      <span class="lb-name">All Languages</span>
+      <span class="lb-sub">random mix</span>
+    </a>
+    <a href="/play?lang=python" class="lang-btn">
+      <span class="lb-icon">🐍</span>
+      <span class="lb-name">Python</span>
+      <span class="lb-sub">trace · bug · fill</span>
+    </a>
+    <a href="/play?lang=javascript" class="lang-btn">
+      <span class="lb-icon">JS</span>
+      <span class="lb-name">JavaScript</span>
+      <span class="lb-sub">trace · bug · ==</span>
+    </a>
+    <a href="/play?lang=css" class="lang-btn">
+      <span class="lb-icon">¶</span>
+      <span class="lb-name">CSS</span>
+      <span class="lb-sub">box model · position</span>
+    </a>
+    <a href="/play?lang=sql" class="lang-btn">
+      <span class="lb-icon">⊞</span>
+      <span class="lb-name">SQL</span>
+      <span class="lb-sub">queries · results</span>
+    </a>
+  </div>
+
+  <script>
+  let practiceMode = 0;
+  function setMode(mode, btn) {
+    practiceMode = mode;
+    document.querySelectorAll('.mode-tab').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    document.querySelectorAll('#lang-grid .lang-btn').forEach(a => {
+      const url = new URL(a.href, location.href);
+      url.searchParams.set('practice', mode);
+      a.href = url.toString();
+    });
+  }
+  </script>
+
+  {% if high_scores %}
+  <div class="home-scores">
+    <p class="section-label">// top scores</p>
+    <table class="scores-table">
+      <thead>
+        <tr><th>#</th><th>score</th><th>puzzles</th><th>accuracy</th></tr>
+      </thead>
+      <tbody>
+        {% for s in high_scores %}
+        <tr>
+          <td class="rank">{{ loop.index }}</td>
+          <td class="score-val">{{ s.score }}</td>
+          <td>{{ s.puzzles_done }}</td>
+          <td>{{ s.accuracy }}%</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}Decipher — Scoreboard{% endblock %}
+
+{% block content %}
+<div class="scores-wrap">
+  <p class="section-label">// scoreboard</p>
+  <h2 class="page-title">High Scores</h2>
+
+  {% if scores %}
+  <table class="scores-table full">
+    <thead>
+      <tr>
+        <th>#</th>
+        <th>score</th>
+        <th>puzzles</th>
+        <th>accuracy</th>
+        <th>date</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for s in scores %}
+      <tr class="{{ 'gold' if loop.index == 1 else 'silver' if loop.index == 2 else 'bronze' if loop.index == 3 else '' }}">
+        <td class="rank">
+          {% if loop.index == 1 %}👑{% elif loop.index == 2 %}②{% elif loop.index == 3 %}③{% else %}{{ loop.index }}{% endif %}
+        </td>
+        <td class="score-val">{{ s.score }}</td>
+        <td>{{ s.puzzles_done }}</td>
+        <td>{{ s.accuracy }}%</td>
+        <td class="dim">{{ s.achieved_at[:10] }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="empty-state">No scores yet. <a href="/">Play a round!</a></p>
+  {% endif %}
+
+  <a href="/" class="back-btn">← Back</a>
+</div>
+{% endblock %}
