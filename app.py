@@ -17,6 +17,7 @@ if USE_POSTGRES:
 
 from flask import (
     Flask,
+    g,
     jsonify,
     redirect,
     render_template,
@@ -96,14 +97,25 @@ RANKS = [
 
 
 def get_db():
-    if USE_POSTGRES:
-        return psycopg2.connect(
-            os.environ["DATABASE_URL"],
-            cursor_factory=psycopg2.extras.RealDictCursor,
-        )
-    conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row
-    return conn
+    """Return the request-scoped DB connection, creating it if needed."""
+    if "db" not in g:
+        if USE_POSTGRES:
+            g.db = psycopg2.connect(
+                os.environ["DATABASE_URL"],
+                cursor_factory=psycopg2.extras.RealDictCursor,
+            )
+        else:
+            g.db = sqlite3.connect(DB_PATH)
+            g.db.row_factory = sqlite3.Row
+    return g.db
+
+
+@app.teardown_appcontext
+def close_db(error):
+    """Close the DB connection at the end of every request, even on errors."""
+    db = g.pop("db", None)
+    if db is not None:
+        db.close()
 
 
 def db_exec(conn, sql, params=()):
@@ -620,7 +632,6 @@ def ensure_db():
             count = 0
 
         if count == 0:
-            conn.close()
             from seed import seed
 
             seed()
@@ -730,7 +741,6 @@ def ensure_db():
     _ddl(conn, "ALTER TABLE puzzles ADD COLUMN grade_band TEXT DEFAULT 'high'")
 
     seed_cards(conn)
-    conn.close()
 
 
 # ── Scoring ───────────────────────────────────────────────────────────────────
@@ -1151,7 +1161,6 @@ def index():
         total_xp = player["total_xp"]
         user_info = None
 
-    conn.close()
     return render_template(
         "index.html",
         high_scores=scores,
@@ -1189,7 +1198,6 @@ def register():
             ).fetchone()
             if existing:
                 error = "That callsign is already taken."
-                conn.close()
             else:
                 pin_hash = generate_password_hash(pin) if pin else None
                 if USE_POSTGRES:
@@ -1210,7 +1218,6 @@ def register():
                     conn.commit()
                     user_id = cur.lastrowid
                 ensure_starter_deck(conn, user_id)
-                conn.close()
                 session.clear()
                 session["user_id"] = user_id
                 return redirect(url_for("index"))
@@ -1234,7 +1241,6 @@ def login():
             user = db_exec(
                 conn, "SELECT * FROM users WHERE LOWER(username)=LOWER(?)", (username,)
             ).fetchone()
-            conn.close()
 
             if not user:
                 error = "Unknown callsign."
@@ -1264,7 +1270,6 @@ def play():
     conn = get_db()
     user = get_current_user(conn)
     sid = new_game_session(conn, user_id=user["id"] if user else None)
-    conn.close()
     session["game_id"] = sid
     session["lives"] = 999 if practice else LIVES_PER_SESSION
     session["lang"] = lang
@@ -1294,7 +1299,6 @@ def puzzle():
         user = get_current_user(conn)
         user_id = user["id"] if user else None
         row, accuracy = end_game_session(conn, sid, user_id=user_id)
-        conn.close()
         session.pop("game_id", None)
         session["combo"] = 0  # reset combo on completion
         return render_template(
@@ -1306,7 +1310,6 @@ def puzzle():
             accuracy=accuracy,
         )
 
-    conn.close()
     display_lives = min(lives, LIVES_PER_SESSION)  # cap display at 3 for practice
     return render_template(
         "puzzle.html",
@@ -1324,7 +1327,7 @@ def puzzle():
 def submit():
     ensure_db()
     data = request.get_json()
-    puzzle_id = data.get("puzzle_id")
+    puzzle_id = int(data.get("puzzle_id"))
     user_answer = (data.get("answer") or "").strip()
     time_taken = float(data.get("time_taken", TIME_LIMIT))
 
@@ -1337,7 +1340,6 @@ def submit():
     conn = get_db()
     p = db_exec(conn, "SELECT * FROM puzzles WHERE id=?", (puzzle_id,)).fetchone()
     if not p:
-        conn.close()
         return jsonify({"error": "puzzle not found"}), 404
 
     correct_answer = p["answer"].strip()
@@ -1420,7 +1422,6 @@ def submit():
         sess_achievements = check_session_achievements(conn, sid, row, accuracy)
         new_achievements.extend(sess_achievements)
         conn.commit()
-        conn.close()
         session.pop("game_id", None)
         session["combo"] = 0  # reset combo on game over
         return jsonify(
@@ -1443,7 +1444,6 @@ def submit():
         )
 
     conn.commit()
-    conn.close()
     return jsonify(
         {
             "correct": is_correct,
@@ -1468,7 +1468,6 @@ def scores():
     all_scores = get_high_scores(conn, 20)
     current_user = get_current_user(conn)
     current_user_id = current_user["id"] if current_user else None
-    conn.close()
     return render_template(
         "scores.html", scores=all_scores, current_user_id=current_user_id
     )
@@ -1489,7 +1488,6 @@ def leaderboard():
            LIMIT 50""",
     ).fetchall()
     current_user = get_current_user(conn)
-    conn.close()
 
     lb_entries = []
     for i, r in enumerate(rows):
@@ -1524,7 +1522,6 @@ def achievements_page():
         player = get_player(conn)
         total_xp = player["total_xp"]
     rank_name, _, rank_pct = get_rank(total_xp)
-    conn.close()
 
     all_achievements = []
     for key, meta in ACHIEVEMENTS.items():
@@ -1557,7 +1554,6 @@ def duel():
     current_user = get_current_user(conn)
 
     if not current_user:
-        conn.close()
         return redirect(url_for("login"))
 
     ensure_starter_deck(conn, current_user["id"])
@@ -1574,7 +1570,6 @@ def duel():
         (current_user["id"],),
     ).fetchall()
 
-    conn.close()
     return render_template(
         "duel.html",
         current_user=current_user,
@@ -1589,7 +1584,6 @@ def duel_start():
     conn = get_db()
     current_user = get_current_user(conn)
     if not current_user:
-        conn.close()
         return redirect(url_for("login"))
 
     ensure_starter_deck(conn, current_user["id"])
@@ -1599,7 +1593,6 @@ def duel_start():
         "SELECT card_id FROM player_cards WHERE user_id=?",
         (current_user["id"],),
     ).fetchall()
-    conn.close()
 
     deck = [r["card_id"] for r in card_rows]
     random.shuffle(deck)
@@ -1658,8 +1651,6 @@ def duel_play():
             (diff,),
         ).fetchone()
 
-    conn.close()
-
     duel_state["active_card_id"] = card_id
     duel_state["active_puzzle_id"] = puzzle["id"]
     session["duel"] = duel_state
@@ -1682,7 +1673,6 @@ def duel_puzzle():
     card = db_exec(
         conn, "SELECT * FROM cards WHERE id=?", (duel_state["active_card_id"],)
     ).fetchone()
-    conn.close()
 
     return render_template(
         "duel_puzzle.html",
@@ -1755,7 +1745,6 @@ def duel_answer():
     # Check win before AI turn
     if duel_state["ai_hp"] <= 0:
         duel_state["log"] = log[-8:]
-        conn.close()
         session["duel"] = duel_state
         session.modified = True
         return jsonify(
@@ -1818,7 +1807,6 @@ def duel_answer():
             )
             conn.commit()
 
-    conn.close()
     session["duel"] = duel_state
     session.modified = True
 
@@ -1850,7 +1838,6 @@ def inject_nav_user():
             row = db_exec(
                 conn, "SELECT username FROM users WHERE id=?", (user_id,)
             ).fetchone()
-            conn.close()
             if row:
                 return {"nav_username": row["username"], "nav_user_id": user_id}
         except Exception:
