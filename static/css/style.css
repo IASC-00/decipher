@@ -730,6 +730,14 @@ a:hover { text-shadow: 0 0 8px var(--green); }
   margin-right: 4px;
 }
 
+.streak-badge {
+  font-size: 0.72rem;
+  color: var(--amber);
+  white-space: nowrap;
+  margin-right: 6px;
+  font-weight: 600;
+}
+
 .rank-bar-wrap {
   flex: 1;
   min-width: 80px;

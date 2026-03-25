@@ -7,7 +7,7 @@ import os
 import random
 import re
 import sqlite3
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 USE_POSTGRES = bool(os.environ.get("DATABASE_URL"))
@@ -731,6 +731,30 @@ def ensure_db():
     """,
     )
 
+    _ddl(
+        conn,
+        """
+        CREATE TABLE IF NOT EXISTS user_achievements (
+            user_id INTEGER NOT NULL REFERENCES users(id),
+            key TEXT NOT NULL,
+            earned_at TEXT NOT NULL,
+            PRIMARY KEY (user_id, key)
+        )
+    """,
+    )
+
+    _ddl(
+        conn,
+        """
+        CREATE TABLE IF NOT EXISTS streaks (
+            user_id INTEGER PRIMARY KEY REFERENCES users(id),
+            current_streak INTEGER DEFAULT 1,
+            best_streak INTEGER DEFAULT 1,
+            last_play_date TEXT
+        )
+    """,
+    )
+
     # Migrate existing tables: add user_id column if not present
     for table in ("high_scores", "sessions", "achievements"):
         _ddl(
@@ -836,61 +860,56 @@ def pick_puzzle(conn, session_id, language=None, grade=None):
         ).fetchall()
     ]
     use_grade = grade and grade != "all"
+    # Use correct placeholder character for each backend to avoid f-string interpolation issues
+    ph = "%s" if USE_POSTGRES else "?"
+
+    def _q(sql, params=()):
+        """Execute a query bypassing db_exec so f-string placeholders are correct."""
+        if USE_POSTGRES:
+            cur = conn.cursor()
+            cur.execute(sql, list(params) if params else None)
+            return cur.fetchone()
+        return conn.execute(sql, params).fetchone()
+
     if language and language != "all":
         if seen_ids:
-            placeholder = ",".join("?" * len(seen_ids))
+            inph = ",".join([ph] * len(seen_ids))
             if use_grade:
-                row = db_exec(
-                    conn,
-                    f"SELECT * FROM puzzles WHERE language=? AND grade_band=? AND id NOT IN ({placeholder}) ORDER BY RANDOM() LIMIT 1",
+                return _q(
+                    f"SELECT * FROM puzzles WHERE language={ph} AND grade_band={ph} AND id NOT IN ({inph}) ORDER BY RANDOM() LIMIT 1",
                     [language, grade] + seen_ids,
-                ).fetchone()
-            else:
-                row = db_exec(
-                    conn,
-                    f"SELECT * FROM puzzles WHERE language=? AND id NOT IN ({placeholder}) ORDER BY RANDOM() LIMIT 1",
-                    [language] + seen_ids,
-                ).fetchone()
-        else:
-            if use_grade:
-                row = db_exec(
-                    conn,
-                    "SELECT * FROM puzzles WHERE language=? AND grade_band=? ORDER BY RANDOM() LIMIT 1",
-                    (language, grade),
-                ).fetchone()
-            else:
-                row = db_exec(
-                    conn,
-                    "SELECT * FROM puzzles WHERE language=? ORDER BY RANDOM() LIMIT 1",
-                    (language,),
-                ).fetchone()
+                )
+            return _q(
+                f"SELECT * FROM puzzles WHERE language={ph} AND id NOT IN ({inph}) ORDER BY RANDOM() LIMIT 1",
+                [language] + seen_ids,
+            )
+        if use_grade:
+            return _q(
+                f"SELECT * FROM puzzles WHERE language={ph} AND grade_band={ph} ORDER BY RANDOM() LIMIT 1",
+                [language, grade],
+            )
+        return _q(
+            f"SELECT * FROM puzzles WHERE language={ph} ORDER BY RANDOM() LIMIT 1",
+            [language],
+        )
     else:
         if seen_ids:
-            placeholder = ",".join("?" * len(seen_ids))
+            inph = ",".join([ph] * len(seen_ids))
             if use_grade:
-                row = db_exec(
-                    conn,
-                    f"SELECT * FROM puzzles WHERE grade_band=? AND id NOT IN ({placeholder}) ORDER BY RANDOM() LIMIT 1",
+                return _q(
+                    f"SELECT * FROM puzzles WHERE grade_band={ph} AND id NOT IN ({inph}) ORDER BY RANDOM() LIMIT 1",
                     [grade] + seen_ids,
-                ).fetchone()
-            else:
-                row = db_exec(
-                    conn,
-                    f"SELECT * FROM puzzles WHERE id NOT IN ({placeholder}) ORDER BY RANDOM() LIMIT 1",
-                    seen_ids,
-                ).fetchone()
-        else:
-            if use_grade:
-                row = db_exec(
-                    conn,
-                    "SELECT * FROM puzzles WHERE grade_band=? ORDER BY RANDOM() LIMIT 1",
-                    (grade,),
-                ).fetchone()
-            else:
-                row = db_exec(
-                    conn, "SELECT * FROM puzzles ORDER BY RANDOM() LIMIT 1"
-                ).fetchone()
-    return row
+                )
+            return _q(
+                f"SELECT * FROM puzzles WHERE id NOT IN ({inph}) ORDER BY RANDOM() LIMIT 1",
+                seen_ids,
+            )
+        if use_grade:
+            return _q(
+                f"SELECT * FROM puzzles WHERE grade_band={ph} ORDER BY RANDOM() LIMIT 1",
+                [grade],
+            )
+        return _q("SELECT * FROM puzzles ORDER BY RANDOM() LIMIT 1")
 
 
 def get_high_scores(conn, limit=10):
@@ -976,11 +995,22 @@ def award_user_xp(conn, user_id, amount):
     return old_rank, new_rank
 
 
-def check_achievements(conn, session_id, is_correct, time_taken, difficulty):
-    """Check and insert newly earned achievements. Returns list of new ones."""
+def check_achievements(
+    conn, session_id, is_correct, time_taken, difficulty, user_id=None
+):
+    """Check and insert newly earned achievements. Per-user if user_id given, global otherwise."""
     new_achievements = []
 
     def already(key):
+        if user_id:
+            return (
+                db_exec(
+                    conn,
+                    "SELECT 1 FROM user_achievements WHERE user_id=? AND key=?",
+                    (user_id, key),
+                ).fetchone()
+                is not None
+            )
         return (
             db_exec(conn, "SELECT 1 FROM achievements WHERE key=?", (key,)).fetchone()
             is not None
@@ -988,11 +1018,19 @@ def check_achievements(conn, session_id, is_correct, time_taken, difficulty):
 
     def earn(key):
         if key in ACHIEVEMENTS and not already(key):
-            db_exec(
-                conn,
-                "INSERT INTO achievements (key, earned_at) VALUES (?,?)",
-                (key, datetime.now().isoformat()),
-            )
+            now = datetime.now().isoformat()
+            if user_id:
+                db_exec(
+                    conn,
+                    "INSERT INTO user_achievements (user_id, key, earned_at) VALUES (?,?,?)",
+                    (user_id, key, now),
+                )
+            else:
+                db_exec(
+                    conn,
+                    "INSERT INTO achievements (key, earned_at) VALUES (?,?)",
+                    (key, now),
+                )
             new_achievements.append({"key": key, **ACHIEVEMENTS[key]})
 
     total_correct = (
@@ -1034,11 +1072,20 @@ def check_achievements(conn, session_id, is_correct, time_taken, difficulty):
     return new_achievements
 
 
-def check_session_achievements(conn, session_id, row, accuracy):
+def check_session_achievements(conn, session_id, row, accuracy, user_id=None):
     """Check achievements that require the full session result."""
     new_achievements = []
 
     def already(key):
+        if user_id:
+            return (
+                db_exec(
+                    conn,
+                    "SELECT 1 FROM user_achievements WHERE user_id=? AND key=?",
+                    (user_id, key),
+                ).fetchone()
+                is not None
+            )
         return (
             db_exec(conn, "SELECT 1 FROM achievements WHERE key=?", (key,)).fetchone()
             is not None
@@ -1046,11 +1093,19 @@ def check_session_achievements(conn, session_id, row, accuracy):
 
     def earn(key):
         if key in ACHIEVEMENTS and not already(key):
-            db_exec(
-                conn,
-                "INSERT INTO achievements (key, earned_at) VALUES (?,?)",
-                (key, datetime.now().isoformat()),
-            )
+            now = datetime.now().isoformat()
+            if user_id:
+                db_exec(
+                    conn,
+                    "INSERT INTO user_achievements (user_id, key, earned_at) VALUES (?,?,?)",
+                    (user_id, key, now),
+                )
+            else:
+                db_exec(
+                    conn,
+                    "INSERT INTO achievements (key, earned_at) VALUES (?,?)",
+                    (key, now),
+                )
             new_achievements.append({"key": key, **ACHIEVEMENTS[key]})
 
     if row["score"] >= 500:
@@ -1131,6 +1186,42 @@ def check_card_unlocks(conn, user_id):
     return unlocked
 
 
+# ── Streak helper ─────────────────────────────────────────────────────────────
+
+
+def update_streak(conn, user_id):
+    """Update the user's daily play streak. Returns (current_streak, streak_extended)."""
+    today = datetime.now().strftime("%Y-%m-%d")
+    yesterday = (datetime.now() - timedelta(days=1)).strftime("%Y-%m-%d")
+    row = db_exec(
+        conn,
+        "SELECT current_streak, best_streak, last_play_date FROM streaks WHERE user_id=?",
+        (user_id,),
+    ).fetchone()
+    if not row:
+        db_exec(
+            conn,
+            "INSERT INTO streaks (user_id, current_streak, best_streak, last_play_date) VALUES (?,1,1,?)",
+            (user_id, today),
+        )
+        conn.commit()
+        return 1, True
+    last_date = row["last_play_date"] if isinstance(row, dict) else row[2]
+    current = row["current_streak"] if isinstance(row, dict) else row[0]
+    best = row["best_streak"] if isinstance(row, dict) else row[1]
+    if last_date == today:
+        return current, False
+    new_streak = current + 1 if last_date == yesterday else 1
+    new_best = max(best, new_streak)
+    db_exec(
+        conn,
+        "UPDATE streaks SET current_streak=?, best_streak=?, last_play_date=? WHERE user_id=?",
+        (new_streak, new_best, today, user_id),
+    )
+    conn.commit()
+    return new_streak, True
+
+
 # ── Routes ────────────────────────────────────────────────────────────────────
 
 
@@ -1148,12 +1239,21 @@ def index():
     if current_user:
         total_xp = current_user["total_xp"]
         rank_name, _, rank_pct = get_rank(total_xp)
+        streak_row = db_exec(
+            conn,
+            "SELECT current_streak FROM streaks WHERE user_id=?",
+            (current_user["id"],),
+        ).fetchone()
+        current_streak = (
+            (_scalar(streak_row, "current_streak") or 0) if streak_row else 0
+        )
         user_info = {
             "id": current_user["id"],
             "username": current_user["username"],
             "total_xp": total_xp,
             "rank": rank_name,
             "rank_pct": rank_pct,
+            "streak": current_streak,
         }
     else:
         player = get_player(conn)
@@ -1383,35 +1483,40 @@ def submit():
 
     # XP and achievements
     xp_earned = 0
-    new_total_xp = 0
     rank_up = None
-    new_achievements = check_achievements(
-        conn, sid, is_correct, time_taken, p["difficulty"]
-    )
-
+    streak = 0
+    streak_extended = False
     current_user = get_current_user(conn)
 
+    new_achievements = check_achievements(
+        conn,
+        sid,
+        is_correct,
+        time_taken,
+        p["difficulty"],
+        user_id=current_user["id"] if current_user else None,
+    )
+
     if is_correct:
-        # award_xp converts points -> XP via // 10; combo_bonus is already in XP units
-        base_xp, new_total_xp, old_rank, new_rank = award_xp(conn, points_earned)
-        xp_earned = base_xp + combo_bonus
-        if combo_bonus:
-            db_exec(
-                conn,
-                "UPDATE player SET total_xp = total_xp + ? WHERE id=1",
-                (combo_bonus,),
-            )
-            new_total_xp += combo_bonus
-            new_rank = get_rank(new_total_xp)[0]
-        # Also award XP to the logged-in user account
+        xp_earned = max(1, points_earned // 10) + combo_bonus
         if current_user:
+            # Logged-in: write XP only to user account (not legacy player table)
             user_old_rank, user_new_rank = award_user_xp(
                 conn, current_user["id"], xp_earned
             )
             check_card_unlocks(conn, current_user["id"])
             if user_old_rank != user_new_rank:
                 rank_up = {"old": user_old_rank, "new": user_new_rank}
+            streak, streak_extended = update_streak(conn, current_user["id"])
         else:
+            # Anonymous: use legacy player table
+            base_xp, _, old_rank, new_rank = award_xp(conn, points_earned)
+            if combo_bonus:
+                db_exec(
+                    conn,
+                    "UPDATE player SET total_xp = total_xp + ? WHERE id=1",
+                    (combo_bonus,),
+                )
             if old_rank != new_rank:
                 rank_up = {"old": old_rank, "new": new_rank}
 
@@ -1419,7 +1524,9 @@ def submit():
     if game_over:
         user_id = current_user["id"] if current_user else None
         row, accuracy = end_game_session(conn, sid, user_id=user_id)
-        sess_achievements = check_session_achievements(conn, sid, row, accuracy)
+        sess_achievements = check_session_achievements(
+            conn, sid, row, accuracy, user_id=user_id
+        )
         new_achievements.extend(sess_achievements)
         conn.commit()
         session.pop("game_id", None)
@@ -1440,6 +1547,8 @@ def submit():
                 "xp_earned": xp_earned,
                 "combo": current_combo,
                 "combo_bonus": combo_bonus,
+                "streak": streak,
+                "streak_extended": streak_extended,
             }
         )
 
@@ -1457,6 +1566,8 @@ def submit():
             "xp_earned": xp_earned,
             "combo": current_combo,
             "combo_bonus": combo_bonus,
+            "streak": streak,
+            "streak_extended": streak_extended,
         }
     )
 
@@ -1513,14 +1624,21 @@ def leaderboard():
 def achievements_page():
     ensure_db()
     conn = get_db()
-    earned_rows = db_exec(conn, "SELECT key, earned_at FROM achievements").fetchall()
-    earned = {r["key"]: r["earned_at"] for r in earned_rows}
     current_user = get_current_user(conn)
     if current_user:
+        earned_rows = db_exec(
+            conn,
+            "SELECT key, earned_at FROM user_achievements WHERE user_id=?",
+            (current_user["id"],),
+        ).fetchall()
         total_xp = current_user["total_xp"]
     else:
+        earned_rows = db_exec(
+            conn, "SELECT key, earned_at FROM achievements"
+        ).fetchall()
         player = get_player(conn)
         total_xp = player["total_xp"]
+    earned = {r["key"]: r["earned_at"] for r in earned_rows}
     rank_name, _, rank_pct = get_rank(total_xp)
 
     all_achievements = []
@@ -1860,7 +1978,8 @@ def terms():
     return render_template("terms.html")
 
 
-ensure_db()  # run at startup so Render seeds on first boot
+with app.app_context():
+    ensure_db()  # run at startup so Render seeds on first boot
 
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 5051))

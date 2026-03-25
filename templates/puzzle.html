@@ -283,6 +283,14 @@ function showFeedback(data, timeout) {
       if (typeof SFX !== 'undefined') SFX.rankUp();
     }, delay);
   }
+  if (data.streak_extended && data.streak > 1) {
+    const delay = (data.new_achievements ? data.new_achievements.length : 0) * 700 + 400;
+    setTimeout(() => showAchievement({
+      icon: '&#x1F525;',
+      name: data.streak + '-Day Streak',
+      desc: 'You\'ve played ' + data.streak + ' days in a row!'
+    }), delay);
+  }
 }
 
 // Enter key to submit

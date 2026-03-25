@@ -17,6 +17,9 @@
     <span class="rank-label">{{ current_user.username }}</span>
     <span class="rank-name">{{ current_user.rank }}</span>
     <span class="rank-xp">{{ current_user.total_xp }} XP</span>
+    {% if current_user.streak and current_user.streak > 1 %}
+    <span class="streak-badge">&#x1F525; {{ current_user.streak }}d</span>
+    {% endif %}
     <div class="rank-bar-wrap">
       <div class="rank-bar" style="width: {{ current_user.rank_pct }}%"></div>
     </div>
