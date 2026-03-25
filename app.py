@@ -4,11 +4,13 @@
 import json
 import math
 import os
+import re
 import sqlite3
 from datetime import datetime
 from pathlib import Path
 
 from flask import Flask, jsonify, redirect, render_template, request, session, url_for
+from werkzeug.security import check_password_hash, generate_password_hash
 
 DB_PATH = Path.home() / ".decipher" / "decipher.db"
 
@@ -95,7 +97,22 @@ def ensure_db():
             key TEXT PRIMARY KEY,
             earned_at TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS users (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            username TEXT UNIQUE NOT NULL COLLATE NOCASE,
+            pin_hash TEXT,
+            created_at TEXT NOT NULL,
+            total_xp INTEGER DEFAULT 0
+        );
     """)
+    # Migrate existing tables: add user_id column if not present
+    for table in ("high_scores", "sessions", "achievements"):
+        try:
+            conn.execute(
+                f"ALTER TABLE {table} ADD COLUMN user_id INTEGER REFERENCES users(id)"
+            )
+        except Exception:
+            pass  # Column already exists
     conn.commit()
     conn.close()
 
@@ -117,10 +134,10 @@ def calc_points(base_points: int, time_taken: float, difficulty: int) -> int:
 # ── Session management ────────────────────────────────────────────────────────
 
 
-def new_game_session(conn):
+def new_game_session(conn, user_id=None):
     cur = conn.execute(
-        "INSERT INTO sessions (started_at, score, puzzles_done, correct) VALUES (?, 0, 0, 0)",
-        (datetime.now().isoformat(),),
+        "INSERT INTO sessions (started_at, score, puzzles_done, correct, user_id) VALUES (?, 0, 0, 0, ?)",
+        (datetime.now().isoformat(), user_id),
     )
     conn.commit()
     return cur.lastrowid
@@ -142,7 +159,7 @@ def update_game_session(conn, session_id, score_delta, correct_delta):
     conn.commit()
 
 
-def end_game_session(conn, session_id):
+def end_game_session(conn, session_id, user_id=None):
     conn.execute(
         "UPDATE sessions SET ended_at=? WHERE id=?",
         (datetime.now().isoformat(), session_id),
@@ -154,8 +171,14 @@ def end_game_session(conn, session_id):
     )
     # Save to high scores
     conn.execute(
-        "INSERT INTO high_scores (score, puzzles_done, accuracy, achieved_at) VALUES (?,?,?,?)",
-        (row["score"], row["puzzles_done"], accuracy, datetime.now().isoformat()),
+        "INSERT INTO high_scores (score, puzzles_done, accuracy, achieved_at, user_id) VALUES (?,?,?,?,?)",
+        (
+            row["score"],
+            row["puzzles_done"],
+            accuracy,
+            datetime.now().isoformat(),
+            user_id,
+        ),
     )
     conn.commit()
     return row, accuracy
@@ -200,7 +223,11 @@ def pick_puzzle(conn, session_id, language=None):
 
 def get_high_scores(conn, limit=10):
     return conn.execute(
-        "SELECT * FROM high_scores ORDER BY score DESC LIMIT ?", (limit,)
+        """SELECT h.score, h.puzzles_done, h.accuracy, h.achieved_at, u.username
+           FROM high_scores h
+           LEFT JOIN users u ON h.user_id = u.id
+           ORDER BY h.score DESC LIMIT ?""",
+        (limit,),
     ).fetchall()
 
 
@@ -244,6 +271,33 @@ def award_xp(conn, points_earned):
     old_rank = get_rank(old_xp)[0]
     new_rank = get_rank(new_xp)[0]
     return xp_earned, new_xp, old_rank, new_rank
+
+
+# ── Auth helpers ──────────────────────────────────────────────────────────────
+
+
+def get_current_user(conn):
+    """Return user row or None if not logged in."""
+    user_id = session.get("user_id")
+    if not user_id:
+        return None
+    return conn.execute("SELECT * FROM users WHERE id=?", (user_id,)).fetchone()
+
+
+def get_user_xp(conn, user_id):
+    """Get XP for a specific user."""
+    row = conn.execute("SELECT total_xp FROM users WHERE id=?", (user_id,)).fetchone()
+    return row["total_xp"] if row else 0
+
+
+def award_user_xp(conn, user_id, amount):
+    """Award XP to user. Returns (old_rank, new_rank)."""
+    old_xp = get_user_xp(conn, user_id)
+    new_xp = old_xp + amount
+    conn.execute("UPDATE users SET total_xp=? WHERE id=?", (new_xp, user_id))
+    old_rank = get_rank(old_xp)[0]
+    new_rank = get_rank(new_xp)[0]
+    return old_rank, new_rank
 
 
 def check_achievements(conn, session_id, is_correct, time_taken, difficulty):
@@ -337,17 +391,109 @@ def index():
     conn = get_db()
     scores = get_high_scores(conn, 5)
     puzzle_count = conn.execute("SELECT COUNT(*) FROM puzzles").fetchone()[0]
-    player = get_player(conn)
-    rank_name, _, rank_pct = get_rank(player["total_xp"])
+
+    current_user = get_current_user(conn)
+    if current_user:
+        total_xp = current_user["total_xp"]
+        rank_name, _, rank_pct = get_rank(total_xp)
+        user_info = {
+            "id": current_user["id"],
+            "username": current_user["username"],
+            "total_xp": total_xp,
+            "rank": rank_name,
+            "rank_pct": rank_pct,
+        }
+    else:
+        player = get_player(conn)
+        rank_name, _, rank_pct = get_rank(player["total_xp"])
+        total_xp = player["total_xp"]
+        user_info = None
+
     conn.close()
     return render_template(
         "index.html",
         high_scores=scores,
         puzzle_count=puzzle_count,
         rank=rank_name,
-        total_xp=player["total_xp"],
+        total_xp=total_xp,
         rank_pct=rank_pct,
+        current_user=user_info,
     )
+
+
+@app.route("/register", methods=["GET", "POST"])
+def register():
+    ensure_db()
+    error = None
+    if request.method == "POST":
+        username = request.form.get("username", "").strip()
+        pin = request.form.get("pin", "").strip()
+
+        # Validate username
+        if not username:
+            error = "Callsign required."
+        elif len(username) < 3 or len(username) > 20:
+            error = "Callsign must be 3-20 characters."
+        elif not re.match(r"^[a-zA-Z0-9_]+$", username):
+            error = "Callsign may only contain letters, numbers, and underscores."
+        elif pin and (not pin.isdigit() or len(pin) != 4):
+            error = "PIN must be exactly 4 digits, or leave blank."
+
+        if not error:
+            conn = get_db()
+            existing = conn.execute(
+                "SELECT id FROM users WHERE username=?", (username,)
+            ).fetchone()
+            if existing:
+                error = "That callsign is already taken."
+                conn.close()
+            else:
+                pin_hash = generate_password_hash(pin) if pin else None
+                cur = conn.execute(
+                    "INSERT INTO users (username, pin_hash, created_at, total_xp) VALUES (?,?,?,0)",
+                    (username, pin_hash, datetime.now().isoformat()),
+                )
+                conn.commit()
+                user_id = cur.lastrowid
+                conn.close()
+                session["user_id"] = user_id
+                return redirect(url_for("index"))
+
+    return render_template("register.html", error=error)
+
+
+@app.route("/login", methods=["GET", "POST"])
+def login():
+    ensure_db()
+    error = None
+    if request.method == "POST":
+        username = request.form.get("username", "").strip()
+        pin = request.form.get("pin", "").strip()
+
+        if not username:
+            error = "Callsign required."
+        else:
+            conn = get_db()
+            user = conn.execute(
+                "SELECT * FROM users WHERE username=?", (username,)
+            ).fetchone()
+            conn.close()
+
+            if not user:
+                error = "Unknown callsign."
+            elif user["pin_hash"] and not check_password_hash(user["pin_hash"], pin):
+                error = "Invalid PIN."
+            else:
+                session["user_id"] = user["id"]
+                return redirect(url_for("index"))
+
+    return render_template("login.html", error=error)
+
+
+@app.route("/logout")
+def logout():
+    session.pop("user_id", None)
+    return redirect(url_for("index"))
 
 
 @app.route("/play")
@@ -357,7 +503,8 @@ def play():
     lang = request.args.get("lang", "all")
     practice = request.args.get("practice", "0") == "1"
     conn = get_db()
-    sid = new_game_session(conn)
+    user = get_current_user(conn)
+    sid = new_game_session(conn, user_id=user["id"] if user else None)
     conn.close()
     session["game_id"] = sid
     session["lives"] = 999 if practice else LIVES_PER_SESSION
@@ -383,7 +530,9 @@ def puzzle():
 
     if not p:
         # No more puzzles — game over (won)
-        row, accuracy = end_game_session(conn, sid)
+        user = get_current_user(conn)
+        user_id = user["id"] if user else None
+        row, accuracy = end_game_session(conn, sid, user_id=user_id)
         conn.close()
         session.pop("game_id", None)
         return render_template(
@@ -463,14 +612,25 @@ def submit():
         conn, sid, is_correct, time_taken, p["difficulty"]
     )
 
+    current_user = get_current_user(conn)
+
     if is_correct:
         xp_earned, new_total_xp, old_rank, new_rank = award_xp(conn, points_earned)
-        if old_rank != new_rank:
-            rank_up = {"old": old_rank, "new": new_rank}
+        # Also award XP to the logged-in user account
+        if current_user:
+            user_old_rank, user_new_rank = award_user_xp(
+                conn, current_user["id"], xp_earned
+            )
+            if user_old_rank != user_new_rank:
+                rank_up = {"old": user_old_rank, "new": user_new_rank}
+        else:
+            if old_rank != new_rank:
+                rank_up = {"old": old_rank, "new": new_rank}
 
     game_over = lives <= 0
     if game_over:
-        row, accuracy = end_game_session(conn, sid)
+        user_id = current_user["id"] if current_user else None
+        row, accuracy = end_game_session(conn, sid, user_id=user_id)
         sess_achievements = check_session_achievements(conn, sid, row, accuracy)
         new_achievements.extend(sess_achievements)
         conn.commit()
@@ -515,8 +675,48 @@ def scores():
     ensure_db()
     conn = get_db()
     all_scores = get_high_scores(conn, 20)
+    current_user = get_current_user(conn)
+    current_user_id = current_user["id"] if current_user else None
     conn.close()
-    return render_template("scores.html", scores=all_scores)
+    return render_template(
+        "scores.html", scores=all_scores, current_user_id=current_user_id
+    )
+
+
+@app.route("/leaderboard")
+def leaderboard():
+    ensure_db()
+    conn = get_db()
+    rows = conn.execute(
+        """SELECT u.username, u.total_xp, COUNT(DISTINCT h.id) as games_played,
+                  MAX(h.score) as best_score
+           FROM users u
+           LEFT JOIN high_scores h ON h.user_id = u.id
+           GROUP BY u.id
+           ORDER BY u.total_xp DESC
+           LIMIT 50"""
+    ).fetchall()
+    current_user = get_current_user(conn)
+    conn.close()
+
+    lb_entries = []
+    for i, r in enumerate(rows):
+        rank_name, _, _ = get_rank(r["total_xp"])
+        lb_entries.append(
+            {
+                "position": i + 1,
+                "username": r["username"],
+                "total_xp": r["total_xp"],
+                "rank_name": rank_name,
+                "games_played": r["games_played"],
+                "best_score": r["best_score"] or 0,
+            }
+        )
+
+    current_username = current_user["username"] if current_user else None
+    return render_template(
+        "leaderboard.html", entries=lb_entries, current_username=current_username
+    )
 
 
 @app.route("/achievements")
@@ -525,8 +725,13 @@ def achievements_page():
     conn = get_db()
     earned_rows = conn.execute("SELECT key, earned_at FROM achievements").fetchall()
     earned = {r["key"]: r["earned_at"] for r in earned_rows}
-    player = get_player(conn)
-    rank_name, _, rank_pct = get_rank(player["total_xp"])
+    current_user = get_current_user(conn)
+    if current_user:
+        total_xp = current_user["total_xp"]
+    else:
+        player = get_player(conn)
+        total_xp = player["total_xp"]
+    rank_name, _, rank_pct = get_rank(total_xp)
     conn.close()
 
     all_achievements = []
@@ -547,9 +752,28 @@ def achievements_page():
         earned_count=len(earned),
         total_count=len(ACHIEVEMENTS),
         rank=rank_name,
-        total_xp=player["total_xp"],
+        total_xp=total_xp,
         rank_pct=rank_pct,
+        current_user=current_user,
     )
+
+
+@app.context_processor
+def inject_nav_user():
+    """Inject current username into all templates for nav display."""
+    user_id = session.get("user_id")
+    if user_id:
+        try:
+            conn = get_db()
+            row = conn.execute(
+                "SELECT username FROM users WHERE id=?", (user_id,)
+            ).fetchone()
+            conn.close()
+            if row:
+                return {"nav_username": row["username"], "nav_user_id": user_id}
+        except Exception:
+            pass
+    return {"nav_username": None, "nav_user_id": None}
 
 
 ensure_db()  # run at startup so Render seeds on first boot

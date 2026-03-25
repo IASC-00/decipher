@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}Decipher — Enlist{% endblock %}
+
+{% block content %}
+<div class="auth-wrap">
+  <p class="section-label">// new operative</p>
+  <h2 class="page-title">Enlist</h2>
+
+  <form class="auth-form" method="POST" action="/register">
+    {% if error %}
+    <div class="auth-error">! {{ error }}</div>
+    {% endif %}
+
+    <div class="auth-field">
+      <label class="form-label" for="username">&gt; CALLSIGN</label>
+      <input
+        class="auth-input"
+        id="username"
+        name="username"
+        type="text"
+        autocomplete="off"
+        autocapitalize="off"
+        placeholder="3-20 chars, letters/numbers/_"
+        maxlength="20"
+        required
+      >
+    </div>
+
+    <div class="auth-field">
+      <label class="form-label" for="pin">&gt; PIN <span class="form-label-hint">(optional — 4 digits)</span></label>
+      <input
+        class="auth-input"
+        id="pin"
+        name="pin"
+        type="password"
+        inputmode="numeric"
+        pattern="[0-9]{4}"
+        placeholder="leave blank for no PIN"
+        maxlength="4"
+      >
+    </div>
+
+    <button class="auth-submit-btn" type="submit">ENLIST</button>
+
+    <p class="auth-switch">Already enlisted? <a href="/login">Access terminal</a></p>
+  </form>
+</div>
+{% endblock %}

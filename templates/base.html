@@ -16,6 +16,14 @@
     <div class="nav-right">
       <a href="/achievements" class="nav-link">trophies</a>
       <a href="/scores" class="nav-link">scoreboard</a>
+      <a href="/leaderboard" class="nav-link">ranking</a>
+      {% if nav_username %}
+        <span class="user-badge">&#x25CF; {{ nav_username }}</span>
+        <a href="/logout" class="nav-link">logout</a>
+      {% else %}
+        <a href="/login" class="nav-link">login</a>
+        <a href="/register" class="nav-link nav-link-enlist">enlist</a>
+      {% endif %}
     </div>
   </nav>
 

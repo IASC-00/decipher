@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}Decipher — Global Ranking{% endblock %}
+
+{% block content %}
+<div class="lb-wrap">
+  <p class="section-label">// global ranking</p>
+  <h2 class="page-title">Global Ranking</h2>
+
+  {% if entries %}
+  <table class="scores-table lb-table full">
+    <thead>
+      <tr>
+        <th>#</th>
+        <th>callsign</th>
+        <th>rank</th>
+        <th>total xp</th>
+        <th>games</th>
+        <th>best score</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for e in entries %}
+      <tr class="{% if e.position == 1 %}lb-gold{% elif e.position == 2 %}lb-silver{% elif e.position == 3 %}lb-bronze{% endif %}{{ ' lb-me' if e.username == current_username else '' }}">
+        <td class="rank">
+          {% if e.position == 1 %}👑{% elif e.position == 2 %}②{% elif e.position == 3 %}③{% else %}{{ e.position }}{% endif %}
+        </td>
+        <td class="lb-username">{{ e.username }}{% if e.username == current_username %} <span class="lb-you">you</span>{% endif %}</td>
+        <td><span class="rank-badge rank-badge-{{ e.rank_name | lower }}">{{ e.rank_name }}</span></td>
+        <td class="score-val">{{ e.total_xp }}</td>
+        <td class="dim">{{ e.games_played }}</td>
+        <td class="dim">{{ e.best_score }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="empty-state">No enlisted operatives yet. <a href="/register">Be the first.</a></p>
+  {% endif %}
+
+  {% if not nav_username %}
+  <div class="login-prompt" style="margin-top: 16px;">
+    <span class="prompt-arrow">&gt;</span>
+    <a href="/register">Enlist</a> or <a href="/login">login</a> to appear on the ranking.
+  </div>
+  {% endif %}
+
+  <a href="/" class="back-btn" style="margin-top: 16px; display: inline-block;">← Back</a>
+</div>
+{% endblock %}

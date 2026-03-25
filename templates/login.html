@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}Decipher — Access{% endblock %}
+
+{% block content %}
+<div class="auth-wrap">
+  <p class="section-label">// authentication required</p>
+  <h2 class="page-title">Access Terminal</h2>
+
+  <form class="auth-form" method="POST" action="/login">
+    {% if error %}
+    <div class="auth-error">! {{ error }}</div>
+    {% endif %}
+
+    <div class="auth-field">
+      <label class="form-label" for="username">&gt; CALLSIGN</label>
+      <input
+        class="auth-input"
+        id="username"
+        name="username"
+        type="text"
+        autocomplete="off"
+        autocapitalize="off"
+        placeholder="your callsign"
+        maxlength="20"
+        required
+      >
+    </div>
+
+    <div class="auth-field">
+      <label class="form-label" for="pin">&gt; PIN <span class="form-label-hint">(leave blank if none set)</span></label>
+      <input
+        class="auth-input"
+        id="pin"
+        name="pin"
+        type="password"
+        inputmode="numeric"
+        placeholder="4-digit PIN"
+        maxlength="4"
+      >
+    </div>
+
+    <button class="auth-submit-btn" type="submit">ACCESS</button>
+
+    <p class="auth-switch">No account? <a href="/register">Enlist</a></p>
+  </form>
+</div>
+{% endblock %}
