@@ -198,7 +198,13 @@ a:hover { text-shadow: 0 0 8px var(--green); }
   text-shadow: none;
 }
 
-.lb-icon { font-size: 1.5rem; font-weight: 700; }
+.lang-python:hover { border-color: var(--c-python); box-shadow: 0 0 16px rgba(74,158,255,.2), 0 4px 20px rgba(0,0,0,.4); color: var(--c-python); }
+.lang-js:hover     { border-color: var(--c-js);     box-shadow: 0 0 16px rgba(247,201,72,.2), 0 4px 20px rgba(0,0,0,.4); color: var(--c-js); }
+.lang-css:hover    { border-color: var(--c-css);    box-shadow: 0 0 16px rgba(192,132,252,.2), 0 4px 20px rgba(0,0,0,.4); color: var(--c-css); }
+.lang-sql:hover    { border-color: var(--c-sql);    box-shadow: 0 0 16px rgba(52,211,153,.2), 0 4px 20px rgba(0,0,0,.4); color: var(--c-sql); }
+.lang-all:hover    { border-color: var(--green);    box-shadow: 0 0 16px var(--green-glow), 0 4px 20px rgba(0,0,0,.4); color: var(--green); }
+
+.lb-icon { display: flex; align-items: center; justify-content: center; height: 36px; }
 .lb-name { font-weight: 700; font-size: 0.9rem; }
 .lb-sub  { font-size: 0.68rem; color: var(--muted); }
 
