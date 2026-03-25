@@ -1,0 +1,133 @@
+{% extends "base.html" %}
+{% block title %}Decipher — Casting {{ card.name }}{% endblock %}
+{% block content %}
+<div class="duel-puzzle-wrap">
+
+  <!-- Card being played -->
+  <div class="casting-header">
+    <p class="casting-label">// casting card</p>
+    <div class="card card-{{ card.type }} card-rarity-{{ card.rarity }} card-casting">
+      <div class="card-rarity-badge">{{ card.rarity }}</div>
+      <div class="card-type-icon">{% if card.type == 'attack' %}⚔{% elif card.type == 'shield' %}🛡{% elif card.type == 'heal' %}♥{% else %}⚡{% endif %}</div>
+      <div class="card-name">{{ card.name }}</div>
+      <div class="card-effect">{{ card.description }}</div>
+    </div>
+    <p class="casting-prompt">Solve the puzzle to activate this card →</p>
+  </div>
+
+  <!-- HP bars (compact) -->
+  <div class="duel-mini-hud">
+    <span class="mini-hp">🤖 {{ duel.ai_hp }}/20</span>
+    <span class="mini-sep">|</span>
+    <span class="mini-hp">👤 {{ duel.player_hp }}/20</span>
+  </div>
+
+  <!-- Puzzle -->
+  <div class="puzzle-meta">
+    <span class="pill pill-lang pill-{{ puzzle.language }}">{{ puzzle.language }}</span>
+    <span class="pill pill-type">{{ puzzle.type }}</span>
+    <span class="pill pill-diff diff-{{ puzzle.difficulty }}">
+      {% if puzzle.difficulty == 1 %}easy{% elif puzzle.difficulty == 2 %}medium{% else %}hard{% endif %}
+    </span>
+  </div>
+
+  <h2 class="puzzle-title">{{ puzzle.title }}</h2>
+  <pre class="code-block"><code class="language-{{ puzzle.language }}">{{ puzzle.snippet }}</code></pre>
+
+  {% if puzzle.hint %}
+  <button class="hint-btn" id="hint-btn" onclick="showHint()">💡 hint</button>
+  <p class="hint-text" id="hint-text" hidden>{{ puzzle.hint }}</p>
+  {% endif %}
+
+  <div class="answer-area" id="answer-area">
+    <span class="prompt-prefix">→ </span>
+    <input type="text" class="answer-input" id="answer-input"
+      placeholder="type your answer..." autocomplete="off" autocorrect="off" spellcheck="false" autofocus>
+    <button class="submit-btn cast-btn" id="submit-btn" onclick="castCard()">CAST</button>
+  </div>
+
+  <!-- Feedback panel -->
+  <div class="feedback-panel" id="feedback" hidden>
+    <div class="fb-header">
+      <span class="fb-icon" id="fb-icon"></span>
+      <span class="fb-label" id="fb-label"></span>
+    </div>
+    <div class="fb-answer" id="fb-answer"></div>
+    <div class="fb-explanation" id="fb-explanation"></div>
+    <div id="duel-result-area"></div>
+  </div>
+</div>
+
+<script>
+const PUZZLE_TYPE = "{{ puzzle.type }}";
+let answered = false;
+
+function showHint() {
+  document.getElementById('hint-text').hidden = false;
+  const btn = document.getElementById('hint-btn');
+  if (btn) btn.style.display = 'none';
+}
+
+function typewrite(el, text, speed=30) {
+  el.textContent = '';
+  let i = 0;
+  const iv = setInterval(() => {
+    el.textContent += text[i]; i++;
+    if (i >= text.length) clearInterval(iv);
+  }, speed);
+}
+
+async function castCard() {
+  if (answered) return;
+  answered = true;
+  document.getElementById('answer-input').disabled = true;
+  document.getElementById('submit-btn').disabled = true;
+
+  const userAnswer = document.getElementById('answer-input').value.trim();
+  const res = await fetch('/duel/answer', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({ answer: userAnswer })
+  });
+  const data = await res.json();
+
+  const panel = document.getElementById('feedback');
+  panel.className = 'feedback-panel ' + (data.correct ? 'is-correct' : 'is-wrong');
+  document.getElementById('fb-icon').textContent = data.correct ? '✓' : '✗';
+  document.getElementById('fb-label').textContent = data.correct ? 'Card activated!' : 'Card fizzled.';
+  document.getElementById('fb-label').className = 'fb-label ' + (data.correct ? 'correct' : 'wrong');
+
+  if (!data.correct) {
+    document.getElementById('fb-answer').textContent = 'Answer: ' + data.correct_answer;
+  }
+
+  if (PUZZLE_TYPE === 'trace' && data.correct) {
+    typewrite(document.getElementById('fb-explanation'), data.explanation);
+  } else {
+    document.getElementById('fb-explanation').textContent = data.explanation;
+  }
+
+  if (data.correct) SFX.correct();
+  else SFX.wrong();
+
+  const resultArea = document.getElementById('duel-result-area');
+  if (data.game_over) {
+    if (data.result === 'win') {
+      SFX.rankUp();
+      resultArea.innerHTML = `<div class="duel-over win-msg"><p class="go-title">⚡ VICTORY</p><a class="continue-btn" href="/duel">Play again</a><a class="scores-link" href="/">Home</a></div>`;
+    } else {
+      resultArea.innerHTML = `<div class="duel-over loss-msg"><p class="go-title">💀 DEFEAT</p><a class="continue-btn" href="/duel">Try again</a><a class="scores-link" href="/">Home</a></div>`;
+    }
+  } else {
+    resultArea.innerHTML = `<a class="continue-btn" href="/duel">Continue →</a>`;
+  }
+
+  panel.hidden = false;
+  panel.scrollIntoView({behavior: 'smooth', block: 'nearest'});
+}
+
+document.getElementById('answer-input').addEventListener('keydown', e => {
+  if (e.key === 'Enter') castCard();
+});
+</script>
+{% endblock %}

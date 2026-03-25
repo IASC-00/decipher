@@ -4,6 +4,7 @@
 import json
 import math
 import os
+import random
 import re
 import sqlite3
 from datetime import datetime
@@ -80,6 +81,192 @@ def get_db():
     return conn
 
 
+_CARD_SEED_DATA = [
+    # Common cards
+    (
+        "Print Strike",
+        "print_strike",
+        "attack",
+        "common",
+        3,
+        1,
+        "python",
+        "Deals 3 damage",
+        "fmt.Println('hello enemy')",
+    ),
+    (
+        "Branch Shield",
+        "branch_shield",
+        "shield",
+        "common",
+        4,
+        1,
+        "python",
+        "Blocks 4 incoming damage",
+        "if attack: defend()",
+    ),
+    (
+        "Local Recovery",
+        "local_recovery",
+        "heal",
+        "common",
+        2,
+        1,
+        "javascript",
+        "Restores 2 HP",
+        "const hp = hp + 2",
+    ),
+    (
+        "Style Guard",
+        "style_guard",
+        "shield",
+        "common",
+        3,
+        1,
+        "css",
+        "Blocks 3 incoming damage",
+        "display: none; /* hide damage */",
+    ),
+    (
+        "Loop Strike",
+        "loop_strike",
+        "attack",
+        "common",
+        4,
+        1,
+        "python",
+        "Deals 4 damage",
+        "for i in range(damage): hit()",
+    ),
+    (
+        "String Slap",
+        "string_slap",
+        "attack",
+        "common",
+        3,
+        1,
+        "javascript",
+        "Deals 3 damage",
+        ".replace('health', 'none')",
+    ),
+    (
+        "Data Restore",
+        "data_restore",
+        "heal",
+        "common",
+        3,
+        1,
+        "sql",
+        "Restores 3 HP",
+        "SELECT hp + 3 FROM player",
+    ),
+    (
+        "Logic Wall",
+        "logic_wall",
+        "shield",
+        "common",
+        2,
+        1,
+        "python",
+        "Blocks 2 incoming damage",
+        "assert not taking_damage",
+    ),
+    # Rare cards
+    (
+        "Comprehension Blast",
+        "comp_blast",
+        "attack",
+        "rare",
+        6,
+        2,
+        "python",
+        "Deals 6 damage",
+        "[dmg for _ in range(6)]",
+    ),
+    (
+        "Scope Siphon",
+        "scope_siphon",
+        "drain",
+        "rare",
+        3,
+        2,
+        "javascript",
+        "Steal 3 HP from enemy",
+        "(() => { enemy.hp -= 3; you.hp += 3; })()",
+    ),
+    (
+        "Stack Overflow",
+        "stack_overflow",
+        "attack",
+        "rare",
+        7,
+        2,
+        "python",
+        "Deals 7 damage",
+        "recursion(recursion(recursion()))",
+    ),
+    (
+        "Flex Fortress",
+        "flex_fortress",
+        "shield",
+        "rare",
+        6,
+        2,
+        "css",
+        "Blocks 6 incoming damage",
+        "flex-direction: unbreakable",
+    ),
+    (
+        "Table Drain",
+        "table_drain",
+        "drain",
+        "rare",
+        4,
+        2,
+        "sql",
+        "Steal 4 HP from enemy",
+        "UPDATE enemy SET hp = hp - 4",
+    ),
+    # Legendary cards
+    (
+        "The Algorithm",
+        "the_algorithm",
+        "attack",
+        "legendary",
+        12,
+        3,
+        "python",
+        "Deals 12 damage",
+        "O(destroy) time complexity",
+    ),
+    (
+        "Heap Overflow",
+        "heap_overflow",
+        "drain",
+        "legendary",
+        8,
+        3,
+        "any",
+        "Steal 8 HP",
+        "malloc(enemy->soul)",
+    ),
+]
+
+
+def seed_cards(conn):
+    """Insert card seed data if cards table is empty."""
+    count = conn.execute("SELECT COUNT(*) FROM cards").fetchone()[0]
+    if count == 0:
+        for card in _CARD_SEED_DATA:
+            conn.execute(
+                """INSERT OR IGNORE INTO cards
+                    (name, slug, type, rarity, effect_value, puzzle_difficulty, puzzle_language, description, flavor)
+                    VALUES (?,?,?,?,?,?,?,?,?)""",
+                card,
+            )
+        conn.commit()
+
+
 def ensure_db():
     if not DB_PATH.exists():
         from seed import seed
@@ -104,6 +291,32 @@ def ensure_db():
             created_at TEXT NOT NULL,
             total_xp INTEGER DEFAULT 0
         );
+        CREATE TABLE IF NOT EXISTS cards (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL,
+            slug TEXT UNIQUE NOT NULL,
+            type TEXT NOT NULL,
+            rarity TEXT NOT NULL,
+            effect_value INTEGER NOT NULL,
+            puzzle_difficulty INTEGER NOT NULL DEFAULT 1,
+            puzzle_language TEXT NOT NULL DEFAULT 'any',
+            description TEXT NOT NULL,
+            flavor TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS player_cards (
+            user_id INTEGER NOT NULL REFERENCES users(id),
+            card_id INTEGER NOT NULL REFERENCES cards(id),
+            quantity INTEGER DEFAULT 1,
+            PRIMARY KEY (user_id, card_id)
+        );
+        CREATE TABLE IF NOT EXISTS duel_history (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER REFERENCES users(id),
+            result TEXT NOT NULL,
+            turns INTEGER NOT NULL,
+            player_hp_remaining INTEGER,
+            played_at TEXT NOT NULL
+        );
     """)
     # Migrate existing tables: add user_id column if not present
     for table in ("high_scores", "sessions", "achievements"):
@@ -114,6 +327,7 @@ def ensure_db():
         except Exception:
             pass  # Column already exists
     conn.commit()
+    seed_cards(conn)
     conn.close()
 
 
@@ -382,6 +596,60 @@ def check_session_achievements(conn, session_id, row, accuracy):
     return new_achievements
 
 
+# ── Duel helpers ──────────────────────────────────────────────────────────────
+
+XP_CARD_UNLOCKS = [
+    (100, ["comp_blast"]),
+    (200, ["scope_siphon"]),
+    (300, ["stack_overflow"]),
+    (400, ["flex_fortress"]),
+    (500, ["table_drain"]),
+    (800, ["the_algorithm"]),
+    (1200, ["heap_overflow"]),
+]
+
+
+def ensure_starter_deck(conn, user_id):
+    """Give every new user the 8 common cards if they have none."""
+    count = conn.execute(
+        "SELECT COUNT(*) FROM player_cards WHERE user_id=?", (user_id,)
+    ).fetchone()[0]
+    if count == 0:
+        commons = conn.execute("SELECT id FROM cards WHERE rarity='common'").fetchall()
+        for c in commons:
+            conn.execute(
+                "INSERT OR IGNORE INTO player_cards (user_id, card_id, quantity) VALUES (?,?,1)",
+                (user_id, c["id"]),
+            )
+        conn.commit()
+
+
+def check_card_unlocks(conn, user_id):
+    """Award cards based on XP milestones. Returns list of newly unlocked card names."""
+    xp = get_user_xp(conn, user_id)
+    unlocked = []
+    for threshold, slugs in XP_CARD_UNLOCKS:
+        if xp >= threshold:
+            for slug in slugs:
+                card = conn.execute(
+                    "SELECT id, name FROM cards WHERE slug=?", (slug,)
+                ).fetchone()
+                if card:
+                    existing = conn.execute(
+                        "SELECT 1 FROM player_cards WHERE user_id=? AND card_id=?",
+                        (user_id, card["id"]),
+                    ).fetchone()
+                    if not existing:
+                        conn.execute(
+                            "INSERT OR IGNORE INTO player_cards (user_id, card_id, quantity) VALUES (?,?,1)",
+                            (user_id, card["id"]),
+                        )
+                        unlocked.append(card["name"])
+    if unlocked:
+        conn.commit()
+    return unlocked
+
+
 # ── Routes ────────────────────────────────────────────────────────────────────
 
 
@@ -455,6 +723,7 @@ def register():
                 )
                 conn.commit()
                 user_id = cur.lastrowid
+                ensure_starter_deck(conn, user_id)
                 conn.close()
                 session["user_id"] = user_id
                 return redirect(url_for("index"))
@@ -642,6 +911,7 @@ def submit():
             user_old_rank, user_new_rank = award_user_xp(
                 conn, current_user["id"], xp_earned
             )
+            check_card_unlocks(conn, current_user["id"])
             if user_old_rank != user_new_rank:
                 rank_up = {"old": user_old_rank, "new": user_new_rank}
         else:
@@ -782,6 +1052,290 @@ def achievements_page():
         rank_pct=rank_pct,
         current_user=current_user,
     )
+
+
+@app.route("/duel")
+def duel():
+    ensure_db()
+    conn = get_db()
+    current_user = get_current_user(conn)
+
+    if not current_user:
+        conn.close()
+        return redirect(url_for("login"))
+
+    ensure_starter_deck(conn, current_user["id"])
+
+    duel_state = session.get("duel")
+
+    # Get user's cards with card details
+    cards = conn.execute(
+        """SELECT c.* FROM player_cards pc
+           JOIN cards c ON pc.card_id = c.id
+           WHERE pc.user_id = ?
+           ORDER BY c.rarity DESC, c.name ASC""",
+        (current_user["id"],),
+    ).fetchall()
+
+    conn.close()
+    return render_template(
+        "duel.html",
+        current_user=current_user,
+        duel=duel_state,
+        all_cards=[dict(c) for c in cards],
+    )
+
+
+@app.route("/duel/start", methods=["POST"])
+def duel_start():
+    ensure_db()
+    conn = get_db()
+    current_user = get_current_user(conn)
+    if not current_user:
+        conn.close()
+        return redirect(url_for("login"))
+
+    ensure_starter_deck(conn, current_user["id"])
+
+    card_rows = conn.execute(
+        "SELECT card_id FROM player_cards WHERE user_id=?",
+        (current_user["id"],),
+    ).fetchall()
+    conn.close()
+
+    deck = [r["card_id"] for r in card_rows]
+    random.shuffle(deck)
+    hand = deck[:5]
+    remaining = deck[5:]
+
+    session["duel"] = {
+        "player_hp": 20,
+        "ai_hp": 20,
+        "player_hand": hand,
+        "player_deck": remaining,
+        "player_shield": 0,
+        "ai_shield": 0,
+        "active_card_id": None,
+        "active_puzzle_id": None,
+        "turn_number": 1,
+        "log": ["⚡ Duel started. Draw your hand.", "🤖 AI opponent is ready."],
+    }
+    return redirect(url_for("duel"))
+
+
+@app.route("/duel/play", methods=["POST"])
+def duel_play():
+    ensure_db()
+    duel_state = session.get("duel")
+    if not duel_state:
+        return redirect(url_for("duel"))
+
+    card_id = int(request.form.get("card_id"))
+    if card_id not in duel_state["player_hand"]:
+        return redirect(url_for("duel"))
+
+    conn = get_db()
+    card = conn.execute("SELECT * FROM cards WHERE id=?", (card_id,)).fetchone()
+
+    lang = card["puzzle_language"]
+    diff = card["puzzle_difficulty"]
+    if lang == "any":
+        puzzle = conn.execute(
+            "SELECT id FROM puzzles WHERE difficulty=? ORDER BY RANDOM() LIMIT 1",
+            (diff,),
+        ).fetchone()
+    else:
+        puzzle = conn.execute(
+            "SELECT id FROM puzzles WHERE difficulty=? AND language=? ORDER BY RANDOM() LIMIT 1",
+            (diff, lang),
+        ).fetchone()
+
+    # Fallback if no puzzle found for that language/diff
+    if not puzzle:
+        puzzle = conn.execute(
+            "SELECT id FROM puzzles WHERE difficulty<=? ORDER BY RANDOM() LIMIT 1",
+            (diff,),
+        ).fetchone()
+
+    conn.close()
+
+    duel_state["active_card_id"] = card_id
+    duel_state["active_puzzle_id"] = puzzle["id"]
+    session["duel"] = duel_state
+    session.modified = True
+
+    return redirect(url_for("duel_puzzle"))
+
+
+@app.route("/duel/puzzle")
+def duel_puzzle():
+    ensure_db()
+    duel_state = session.get("duel")
+    if not duel_state or not duel_state.get("active_puzzle_id"):
+        return redirect(url_for("duel"))
+
+    conn = get_db()
+    puzzle = conn.execute(
+        "SELECT * FROM puzzles WHERE id=?", (duel_state["active_puzzle_id"],)
+    ).fetchone()
+    card = conn.execute(
+        "SELECT * FROM cards WHERE id=?", (duel_state["active_card_id"],)
+    ).fetchone()
+    conn.close()
+
+    return render_template(
+        "duel_puzzle.html",
+        puzzle=dict(puzzle),
+        card=dict(card),
+        duel=duel_state,
+    )
+
+
+@app.route("/duel/answer", methods=["POST"])
+def duel_answer():
+    ensure_db()
+    duel_state = session.get("duel")
+    if not duel_state:
+        return jsonify({"error": "no duel"}), 400
+
+    data = request.get_json()
+    user_answer = (data.get("answer") or "").strip()
+
+    conn = get_db()
+    puzzle = conn.execute(
+        "SELECT * FROM puzzles WHERE id=?", (duel_state["active_puzzle_id"],)
+    ).fetchone()
+    card = conn.execute(
+        "SELECT * FROM cards WHERE id=?", (duel_state["active_card_id"],)
+    ).fetchone()
+
+    correct_answer = puzzle["answer"].strip()
+    is_correct = user_answer.lower() == correct_answer.lower()
+
+    log = duel_state["log"]
+
+    # Apply card effect if correct
+    if is_correct:
+        ctype = card["type"]
+        val = card["effect_value"]
+        if ctype == "attack":
+            actual = max(0, val - duel_state["ai_shield"])
+            duel_state["ai_shield"] = max(0, duel_state["ai_shield"] - val)
+            duel_state["ai_hp"] -= actual
+            log.append(f"✅ {card['name']} activated! ⚔ {actual} damage to AI.")
+        elif ctype == "shield":
+            duel_state["player_shield"] += val
+            log.append(f"✅ {card['name']} activated! 🛡 +{val} shield.")
+        elif ctype == "heal":
+            duel_state["player_hp"] = min(20, duel_state["player_hp"] + val)
+            log.append(f"✅ {card['name']} activated! ♥ +{val} HP restored.")
+        elif ctype == "drain":
+            stolen = min(val, duel_state["ai_hp"])
+            duel_state["ai_hp"] -= stolen
+            duel_state["player_hp"] = min(20, duel_state["player_hp"] + stolen)
+            log.append(f"✅ {card['name']} activated! ⚡ Drained {stolen} HP from AI.")
+    else:
+        log.append(f"❌ {card['name']} fizzled. Wrong answer.")
+
+    # Remove card from hand
+    if duel_state["active_card_id"] in duel_state["player_hand"]:
+        duel_state["player_hand"].remove(duel_state["active_card_id"])
+
+    # Draw a new card if deck has cards
+    if duel_state["player_deck"]:
+        new_card = duel_state["player_deck"].pop(0)
+        duel_state["player_hand"].append(new_card)
+        log.append("🃏 Drew a new card.")
+
+    # Clear active
+    duel_state["active_card_id"] = None
+    duel_state["active_puzzle_id"] = None
+
+    # Check win before AI turn
+    if duel_state["ai_hp"] <= 0:
+        duel_state["log"] = log[-8:]
+        conn.close()
+        session["duel"] = duel_state
+        session.modified = True
+        return jsonify(
+            {
+                "correct": is_correct,
+                "correct_answer": correct_answer,
+                "explanation": puzzle["explanation"],
+                "duel": duel_state,
+                "game_over": True,
+                "result": "win",
+            }
+        )
+
+    # AI TURN
+    ai_card_types = ["attack", "attack", "attack", "shield", "heal", "drain"]
+    ai_type = random.choice(ai_card_types)
+    ai_val = {
+        "attack": random.randint(2, 5),
+        "shield": random.randint(2, 4),
+        "heal": random.randint(1, 3),
+        "drain": random.randint(1, 3),
+    }[ai_type]
+
+    if ai_type == "attack":
+        actual = max(0, ai_val - duel_state["player_shield"])
+        duel_state["player_shield"] = max(0, duel_state["player_shield"] - ai_val)
+        duel_state["player_hp"] -= actual
+        log.append(f"🤖 AI attacks for ⚔ {actual} damage.")
+    elif ai_type == "shield":
+        duel_state["ai_shield"] += ai_val
+        log.append(f"🤖 AI raises 🛡 +{ai_val} shield.")
+    elif ai_type == "heal":
+        duel_state["ai_hp"] = min(20, duel_state["ai_hp"] + ai_val)
+        log.append(f"🤖 AI heals ♥ +{ai_val} HP.")
+    elif ai_type == "drain":
+        stolen = min(ai_val, duel_state["player_hp"])
+        duel_state["player_hp"] -= stolen
+        duel_state["ai_hp"] = min(20, duel_state["ai_hp"] + stolen)
+        log.append(f"🤖 AI drains ⚡ {stolen} HP from you.")
+
+    duel_state["turn_number"] += 1
+    duel_state["log"] = log[-8:]
+
+    game_over = duel_state["player_hp"] <= 0
+    result = None
+    if game_over:
+        result = "loss"
+        current_user = get_current_user(conn)
+        if current_user:
+            conn.execute(
+                "INSERT INTO duel_history (user_id, result, turns, player_hp_remaining, played_at) VALUES (?,?,?,?,?)",
+                (
+                    current_user["id"],
+                    result,
+                    duel_state["turn_number"],
+                    duel_state["player_hp"],
+                    datetime.now().isoformat(),
+                ),
+            )
+            conn.commit()
+
+    conn.close()
+    session["duel"] = duel_state
+    session.modified = True
+
+    return jsonify(
+        {
+            "correct": is_correct,
+            "correct_answer": correct_answer,
+            "explanation": puzzle["explanation"],
+            "duel": duel_state,
+            "game_over": game_over,
+            "result": result,
+        }
+    )
+
+
+@app.route("/duel/forfeit")
+def duel_forfeit():
+    session.pop("duel", None)
+    return redirect(url_for("duel"))
 
 
 @app.context_processor

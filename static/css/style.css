@@ -1147,3 +1147,126 @@ a:hover { text-shadow: 0 0 8px var(--green); }
   0%   { opacity: 0; transform: scale(0.5); }
   100% { opacity: 1; transform: scale(1); }
 }
+
+/* ── Duel mode ─────────────────────────────────────────────── */
+.duel-wrap { max-width: 800px; margin: 0 auto; padding: 1rem; }
+.duel-intro { color: var(--fg-dim); margin-bottom: 1.5rem; }
+
+/* Card component */
+.card {
+  background: #0d1a0d;
+  border: 1px solid #1e3a1e;
+  border-radius: 6px;
+  padding: 0.9rem 0.75rem;
+  width: 140px;
+  min-height: 180px;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  position: relative;
+  cursor: pointer;
+  transition: transform 0.15s, box-shadow 0.15s;
+  text-align: center;
+}
+.card:hover, .card-playable:hover {
+  transform: translateY(-6px) scale(1.03);
+  box-shadow: 0 8px 24px rgba(57,255,20,0.2);
+}
+.card-attack  { border-color: #ff4b4b; }
+.card-shield  { border-color: #4a9eff; }
+.card-heal    { border-color: #58e040; }
+.card-drain   { border-color: #c084fc; }
+
+.card-rarity-rare      { box-shadow: 0 0 8px rgba(247,201,72,0.3); }
+.card-rarity-legendary { box-shadow: 0 0 16px rgba(192,132,252,0.5); animation: legendary-glow 2s ease-in-out infinite; }
+@keyframes legendary-glow {
+  0%, 100% { box-shadow: 0 0 16px rgba(192,132,252,0.5); }
+  50%       { box-shadow: 0 0 28px rgba(192,132,252,0.8); }
+}
+
+.card-rarity-badge { font-size: 0.55rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--fg-dim); }
+.card-rarity-rare .card-rarity-badge { color: #f7c948; }
+.card-rarity-legendary .card-rarity-badge { color: #c084fc; }
+.card-type-icon { font-size: 1.5rem; }
+.card-name { font-weight: 700; font-size: 0.75rem; color: var(--fg); }
+.card-flavor { font-size: 0.6rem; color: var(--fg-dim); font-style: italic; font-family: 'JetBrains Mono', monospace; }
+.card-effect { font-size: 0.65rem; color: var(--fg-dim); }
+.card-solve-hint { font-size: 0.55rem; color: #39ff14; opacity: 0.6; margin-top: auto; }
+.card-form { display: inline-block; }
+
+/* Card preview on lobby */
+.duel-card-preview { display: flex; gap: 1rem; flex-wrap: wrap; margin: 1.5rem 0; }
+.duel-start-btn {
+  background: transparent;
+  border: 2px solid #39ff14;
+  color: #39ff14;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 1.1rem;
+  font-weight: 700;
+  padding: 0.75rem 2.5rem;
+  cursor: pointer;
+  transition: background 0.15s;
+  margin: 1rem 0;
+  display: block;
+  text-shadow: 0 0 8px #39ff14;
+  box-shadow: 0 0 16px rgba(57,255,20,0.2);
+}
+.duel-start-btn:hover { background: rgba(57,255,20,0.1); }
+.duel-cards-owned { color: var(--fg-dim); font-size: 0.8rem; }
+
+/* Duel HUD */
+.duel-hud { display: flex; align-items: center; gap: 1rem; margin-bottom: 1rem; }
+.duel-side { flex: 1; }
+.duel-vs { font-weight: 900; font-size: 1.2rem; color: #ff4b4b; }
+.duelist-label { font-size: 0.75rem; color: var(--fg-dim); margin-bottom: 0.3rem; }
+.hp-bar-wrap { background: #0d1a0d; border: 1px solid #1e3a1e; border-radius: 4px; height: 10px; overflow: hidden; }
+.hp-bar { height: 100%; border-radius: 4px; transition: width 0.4s ease; }
+.player-hp-bar { background: #58e040; }
+.ai-hp-bar { background: #ff4b4b; }
+.hp-val { font-size: 0.75rem; color: var(--fg-dim); margin-top: 0.2rem; }
+.shield-badge { font-size: 0.7rem; color: #4a9eff; margin-top: 0.2rem; }
+
+/* Battle log */
+.battle-log {
+  background: #060d06;
+  border: 1px solid #1e3a1e;
+  border-radius: 4px;
+  padding: 0.75rem 1rem;
+  margin: 0.75rem 0;
+  max-height: 140px;
+  overflow-y: auto;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.75rem;
+}
+.log-entry { color: var(--fg-dim); margin-bottom: 0.2rem; }
+.log-entry:last-child { color: var(--fg); }
+
+/* Hand */
+.hand-label { font-size: 0.75rem; color: var(--fg-dim); margin: 1rem 0 0.5rem; }
+.duel-hand { display: flex; gap: 0.75rem; flex-wrap: wrap; }
+.duel-footer { display: flex; justify-content: space-between; align-items: center; margin-top: 1rem; }
+.turn-label { font-size: 0.8rem; color: var(--fg-dim); }
+.forfeit-link { font-size: 0.75rem; color: var(--fg-dim); }
+.forfeit-link:hover { color: #ff4b4b; }
+
+/* Duel puzzle screen */
+.duel-puzzle-wrap { max-width: 700px; margin: 0 auto; padding: 1rem; }
+.casting-header { display: flex; flex-direction: column; align-items: flex-start; gap: 0.5rem; margin-bottom: 1.5rem; }
+.casting-label { font-size: 0.75rem; color: var(--fg-dim); margin: 0; }
+.card-casting { width: auto; min-width: 200px; flex-direction: row; min-height: auto; align-items: center; gap: 0.75rem; }
+.casting-prompt { color: var(--fg-dim); font-size: 0.85rem; margin: 0; }
+.duel-mini-hud { display: flex; gap: 1rem; font-size: 0.8rem; color: var(--fg-dim); margin-bottom: 1rem; }
+.mini-sep { color: #1e3a1e; }
+.cast-btn { background: rgba(57,255,20,0.08); }
+
+/* Win/loss */
+.duel-over { text-align: center; padding: 1rem; }
+.win-msg .go-title { color: #39ff14; text-shadow: 0 0 16px #39ff14; font-size: 1.5rem; font-weight: 900; }
+.loss-msg .go-title { color: #ff4b4b; text-shadow: 0 0 16px #ff4b4b; font-size: 1.5rem; font-weight: 900; }
+
+/* Mobile */
+@media (max-width: 600px) {
+  .duel-hand { gap: 0.5rem; }
+  .card { width: 110px; min-height: 150px; }
+  .duel-hud { flex-direction: column; gap: 0.5rem; }
+}

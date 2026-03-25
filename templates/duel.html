@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% block title %}Decipher — Duel{% endblock %}
+{% block content %}
+<div class="duel-wrap">
+
+{% if not duel %}
+  <!-- Pre-duel lobby -->
+  <p class="section-label">// card duel mode</p>
+  <h2 class="page-title">Code Duel</h2>
+  <p class="duel-intro">Solve code puzzles to activate your cards. Deal damage, raise shields, drain HP from your opponent.</p>
+
+  <div class="duel-card-preview">
+    {% for card in all_cards[:4] %}
+    <div class="card card-{{ card.type }} card-rarity-{{ card.rarity }}">
+      <div class="card-rarity-badge">{{ card.rarity }}</div>
+      <div class="card-type-icon">{% if card.type == 'attack' %}⚔{% elif card.type == 'shield' %}🛡{% elif card.type == 'heal' %}♥{% else %}⚡{% endif %}</div>
+      <div class="card-name">{{ card.name }}</div>
+      <div class="card-flavor">{{ card.flavor }}</div>
+      <div class="card-effect">{{ card.description }}</div>
+    </div>
+    {% endfor %}
+  </div>
+
+  <form method="POST" action="/duel/start">
+    <button class="duel-start-btn" type="submit">⚡ ENTER DUEL</button>
+  </form>
+  <p class="duel-cards-owned">{{ all_cards|length }} cards in collection</p>
+
+{% else %}
+  <!-- Active duel board -->
+  <div class="duel-hud">
+    <!-- AI HP -->
+    <div class="duel-side duel-ai">
+      <div class="duelist-label">🤖 AI OPPONENT</div>
+      <div class="hp-bar-wrap">
+        <div class="hp-bar ai-hp-bar" id="ai-hp-bar" style="width: {{ [[(duel.ai_hp / 20 * 100)|int, 0]|max, 100]|min }}%"></div>
+      </div>
+      <div class="hp-val" id="ai-hp-val">{{ duel.ai_hp }} / 20</div>
+      {% if duel.ai_shield > 0 %}
+      <div class="shield-badge">🛡 {{ duel.ai_shield }}</div>
+      {% endif %}
+    </div>
+
+    <div class="duel-vs">VS</div>
+
+    <!-- Player HP -->
+    <div class="duel-side duel-player">
+      <div class="duelist-label">👤 YOU</div>
+      <div class="hp-bar-wrap">
+        <div class="hp-bar player-hp-bar" id="player-hp-bar" style="width: {{ [[(duel.player_hp / 20 * 100)|int, 0]|max, 100]|min }}%"></div>
+      </div>
+      <div class="hp-val" id="player-hp-val">{{ duel.player_hp }} / 20</div>
+      {% if duel.player_shield > 0 %}
+      <div class="shield-badge">🛡 {{ duel.player_shield }}</div>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- Battle log -->
+  <div class="battle-log" id="battle-log">
+    {% for entry in duel.log %}
+    <div class="log-entry">{{ entry }}</div>
+    {% endfor %}
+  </div>
+
+  <!-- Player hand -->
+  <p class="hand-label">// your hand — select a card to play</p>
+  <div class="duel-hand" id="duel-hand">
+    {% for card_id in duel.player_hand %}
+      {% set card = all_cards | selectattr('id', 'equalto', card_id) | first %}
+      {% if card %}
+      <form method="POST" action="/duel/play" class="card-form">
+        <input type="hidden" name="card_id" value="{{ card.id }}">
+        <button type="submit" class="card card-{{ card.type }} card-rarity-{{ card.rarity }} card-playable">
+          <div class="card-rarity-badge">{{ card.rarity }}</div>
+          <div class="card-type-icon">{% if card.type == 'attack' %}⚔{% elif card.type == 'shield' %}🛡{% elif card.type == 'heal' %}♥{% else %}⚡{% endif %}</div>
+          <div class="card-name">{{ card.name }}</div>
+          <div class="card-flavor">{{ card.flavor }}</div>
+          <div class="card-effect">{{ card.description }}</div>
+          <div class="card-solve-hint">solve to activate</div>
+        </button>
+      </form>
+      {% endif %}
+    {% endfor %}
+  </div>
+
+  <div class="duel-footer">
+    <span class="turn-label">Turn {{ duel.turn_number }}</span>
+    <a href="/duel/forfeit" class="forfeit-link">forfeit</a>
+  </div>
+{% endif %}
+
+</div>
+{% endblock %}
