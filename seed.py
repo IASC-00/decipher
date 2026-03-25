@@ -1460,32 +1460,176 @@ PUZZLES = [
 
 
 def seed():
-    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
-    schema = (Path(__file__).parent / "schema.sql").read_text()
-    conn = sqlite3.connect(DB_PATH)
-    conn.executescript(schema)
+    use_postgres = bool(__import__("os").environ.get("DATABASE_URL"))
 
-    # Migrate: add grade_band column if missing
+    if use_postgres:
+        import psycopg2
+        import psycopg2.extras
+
+        conn = psycopg2.connect(
+            __import__("os").environ["DATABASE_URL"],
+            cursor_factory=psycopg2.extras.RealDictCursor,
+        )
+
+        def ex(sql, params=()):
+            cur = conn.cursor()
+            cur.execute(sql.replace("?", "%s"), params if params else None)
+            return cur
+
+        def ddl(sql):
+            try:
+                ex(sql)
+                conn.commit()
+            except Exception as e:
+                try:
+                    conn.rollback()
+                except Exception:
+                    pass
+                msg = str(e).lower()
+                if "already exists" not in msg and "duplicate column" not in msg:
+                    raise
+
+        # Create schema for Postgres
+        ddl("""
+            CREATE TABLE IF NOT EXISTS puzzles (
+                id SERIAL PRIMARY KEY,
+                language TEXT NOT NULL,
+                type TEXT NOT NULL,
+                title TEXT NOT NULL,
+                snippet TEXT NOT NULL,
+                answer TEXT NOT NULL,
+                hint TEXT,
+                explanation TEXT NOT NULL,
+                difficulty INTEGER DEFAULT 1,
+                points INTEGER DEFAULT 100,
+                grade_band TEXT DEFAULT 'high'
+            )
+        """)
+        ddl("""
+            CREATE TABLE IF NOT EXISTS sessions (
+                id SERIAL PRIMARY KEY,
+                started_at TEXT NOT NULL,
+                ended_at TEXT,
+                score INTEGER DEFAULT 0,
+                puzzles_done INTEGER DEFAULT 0,
+                correct INTEGER DEFAULT 0,
+                user_id INTEGER
+            )
+        """)
+        ddl("""
+            CREATE TABLE IF NOT EXISTS answers (
+                id SERIAL PRIMARY KEY,
+                session_id INTEGER NOT NULL REFERENCES sessions(id),
+                puzzle_id INTEGER NOT NULL REFERENCES puzzles(id),
+                answered_at TEXT NOT NULL,
+                time_taken REAL NOT NULL,
+                was_correct INTEGER NOT NULL,
+                points_earned INTEGER DEFAULT 0
+            )
+        """)
+        ddl("""
+            CREATE TABLE IF NOT EXISTS high_scores (
+                id SERIAL PRIMARY KEY,
+                score INTEGER NOT NULL,
+                puzzles_done INTEGER NOT NULL,
+                accuracy INTEGER NOT NULL,
+                achieved_at TEXT NOT NULL,
+                user_id INTEGER
+            )
+        """)
+        ddl("""
+            CREATE TABLE IF NOT EXISTS player (
+                id INTEGER PRIMARY KEY CHECK (id = 1),
+                total_xp INTEGER DEFAULT 0
+            )
+        """)
+        ddl("""
+            CREATE TABLE IF NOT EXISTS achievements (
+                key TEXT PRIMARY KEY,
+                earned_at TEXT NOT NULL
+            )
+        """)
+        ddl("""
+            CREATE TABLE IF NOT EXISTS users (
+                id SERIAL PRIMARY KEY,
+                username TEXT UNIQUE NOT NULL,
+                pin_hash TEXT,
+                created_at TEXT NOT NULL,
+                total_xp INTEGER DEFAULT 0
+            )
+        """)
+        ddl("""
+            CREATE TABLE IF NOT EXISTS cards (
+                id SERIAL PRIMARY KEY,
+                name TEXT NOT NULL,
+                slug TEXT UNIQUE NOT NULL,
+                type TEXT NOT NULL,
+                rarity TEXT NOT NULL,
+                effect_value INTEGER NOT NULL,
+                puzzle_difficulty INTEGER NOT NULL DEFAULT 1,
+                puzzle_language TEXT NOT NULL DEFAULT 'any',
+                description TEXT NOT NULL,
+                flavor TEXT NOT NULL
+            )
+        """)
+        ddl("""
+            CREATE TABLE IF NOT EXISTS player_cards (
+                user_id INTEGER NOT NULL REFERENCES users(id),
+                card_id INTEGER NOT NULL REFERENCES cards(id),
+                quantity INTEGER DEFAULT 1,
+                PRIMARY KEY (user_id, card_id)
+            )
+        """)
+        ddl("""
+            CREATE TABLE IF NOT EXISTS duel_history (
+                id SERIAL PRIMARY KEY,
+                user_id INTEGER REFERENCES users(id),
+                result TEXT NOT NULL,
+                turns INTEGER NOT NULL,
+                player_hp_remaining INTEGER,
+                played_at TEXT NOT NULL
+            )
+        """)
+        ddl(
+            "INSERT INTO player (id, total_xp) VALUES (1, 0) ON CONFLICT (id) DO NOTHING"
+        )
+
+    else:
+        DB_PATH.parent.mkdir(parents=True, exist_ok=True)
+        schema = (Path(__file__).parent / "schema.sql").read_text()
+        conn = sqlite3.connect(DB_PATH)
+        conn.executescript(schema)
+
+        def ex(sql, params=()):
+            return conn.execute(sql, params)
+
+        # Migrate: add grade_band column if missing
+        try:
+            ex("ALTER TABLE puzzles ADD COLUMN grade_band TEXT DEFAULT 'high'")
+            conn.commit()
+        except Exception:
+            pass
+
+    # Ensure existing puzzles have grade_band set (common path)
     try:
-        conn.execute("ALTER TABLE puzzles ADD COLUMN grade_band TEXT DEFAULT 'high'")
+        ex(
+            "UPDATE puzzles SET grade_band='high' WHERE grade_band IS NULL OR grade_band=''"
+        )
         conn.commit()
     except Exception:
-        pass
-
-    # Ensure existing puzzles have grade_band set
-    conn.execute(
-        "UPDATE puzzles SET grade_band='high' WHERE grade_band IS NULL OR grade_band=''"
-    )
-    conn.commit()
+        try:
+            conn.rollback()
+        except Exception:
+            pass
 
     inserted = 0
     for puzzle in PUZZLES:
-        existing = conn.execute(
+        existing = ex(
             "SELECT id FROM puzzles WHERE language = ? AND title = ? AND snippet = ?",
             (puzzle["language"], puzzle["title"], puzzle["snippet"]),
         ).fetchone()
         if not existing:
-            conn.execute(
+            ex(
                 """INSERT INTO puzzles
                    (language, type, title, snippet, answer, hint, explanation, difficulty, points, grade_band)
                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
@@ -1506,9 +1650,7 @@ def seed():
 
     conn.commit()
     conn.close()
-    print(
-        f"Seeded {inserted} new puzzles ({len(PUZZLES)} total defined). DB: {DB_PATH}"
-    )
+    print(f"Seeded {inserted} new puzzles ({len(PUZZLES)} total defined).")
 
 
 if __name__ == "__main__":

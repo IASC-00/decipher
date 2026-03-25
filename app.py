@@ -10,6 +10,11 @@ import sqlite3
 from datetime import datetime
 from pathlib import Path
 
+USE_POSTGRES = bool(os.environ.get("DATABASE_URL"))
+if USE_POSTGRES:
+    import psycopg2
+    import psycopg2.extras
+
 from flask import (
     Flask,
     jsonify,
@@ -91,9 +96,36 @@ RANKS = [
 
 
 def get_db():
+    if USE_POSTGRES:
+        return psycopg2.connect(
+            os.environ["DATABASE_URL"],
+            cursor_factory=psycopg2.extras.RealDictCursor,
+        )
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
     return conn
+
+
+def db_exec(conn, sql, params=()):
+    """Run a query against SQLite or Postgres transparently."""
+    if USE_POSTGRES:
+        cur = conn.cursor()
+        cur.execute(sql.replace("?", "%s"), params if params else None)
+        return cur
+    return conn.execute(sql, params)
+
+
+def _scalar(row, key):
+    """Extract a scalar value from a row returned by either SQLite or Postgres."""
+    if row is None:
+        return None
+    if isinstance(row, dict):
+        return row[key]
+    # sqlite3.Row or tuple-like: try key first, fallback to index 0
+    try:
+        return row[key]
+    except (IndexError, KeyError):
+        return row[0]
 
 
 _CARD_SEED_DATA = [
@@ -547,43 +579,108 @@ _CARD_SEED_DATA = [
 
 
 def seed_cards(conn):
-    """Insert all card seed data using INSERT OR IGNORE so existing cards are never duplicated."""
+    """Insert all card seed data — idempotent (skips existing cards by slug)."""
     for card in _CARD_SEED_DATA:
-        conn.execute(
-            """INSERT OR IGNORE INTO cards
+        db_exec(
+            conn,
+            """INSERT INTO cards
                 (name, slug, type, rarity, effect_value, puzzle_difficulty, puzzle_language, description, flavor)
-                VALUES (?,?,?,?,?,?,?,?,?)""",
+                VALUES (?,?,?,?,?,?,?,?,?)
+                ON CONFLICT (slug) DO NOTHING""",
             card,
         )
     conn.commit()
 
 
-def ensure_db():
-    if not DB_PATH.exists():
-        from seed import seed
+def _ddl(conn, sql):
+    """Execute a single DDL statement, ignoring 'already exists' / duplicate-column errors."""
+    try:
+        db_exec(conn, sql)
+        conn.commit()
+    except Exception as e:
+        try:
+            conn.rollback()
+        except Exception:
+            pass
+        msg = str(e).lower()
+        if "already exists" not in msg and "duplicate column" not in msg:
+            raise
 
-        seed()
-    # Migrate: ensure new tables exist (safe to re-run)
-    conn = get_db()
-    conn.executescript("""
+
+def ensure_db():
+    if USE_POSTGRES:
+        # On Postgres, seed() handles its own connection; we just call it if puzzles table is empty.
+        conn = get_db()
+        try:
+            cur = db_exec(conn, "SELECT COUNT(*) AS cnt FROM puzzles")
+            row = cur.fetchone()
+            count = row["cnt"] if isinstance(row, dict) else row[0]
+        except Exception:
+            conn.rollback()
+            count = 0
+
+        if count == 0:
+            conn.close()
+            from seed import seed
+
+            seed()
+            conn = get_db()
+    else:
+        if not DB_PATH.exists():
+            from seed import seed
+
+            seed()
+        conn = get_db()
+
+    # ── Schema migrations (idempotent) ────────────────────────────────────────
+    pk = "SERIAL PRIMARY KEY" if USE_POSTGRES else "INTEGER PRIMARY KEY AUTOINCREMENT"
+
+    _ddl(
+        conn,
+        """
         CREATE TABLE IF NOT EXISTS player (
             id INTEGER PRIMARY KEY CHECK (id = 1),
             total_xp INTEGER DEFAULT 0
-        );
-        INSERT OR IGNORE INTO player (id, total_xp) VALUES (1, 0);
+        )
+    """,
+    )
+
+    _ddl(
+        conn,
+        """
+        INSERT INTO player (id, total_xp) VALUES (1, 0)
+        ON CONFLICT (id) DO NOTHING
+    """,
+    )
+
+    _ddl(
+        conn,
+        """
         CREATE TABLE IF NOT EXISTS achievements (
             key TEXT PRIMARY KEY,
             earned_at TEXT NOT NULL
-        );
+        )
+    """,
+    )
+
+    _ddl(
+        conn,
+        f"""
         CREATE TABLE IF NOT EXISTS users (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            username TEXT UNIQUE NOT NULL COLLATE NOCASE,
+            id {pk},
+            username TEXT UNIQUE NOT NULL,
             pin_hash TEXT,
             created_at TEXT NOT NULL,
             total_xp INTEGER DEFAULT 0
-        );
+        )
+    """,
+    )
+
+    _ddl(
+        conn,
+        f"""
         CREATE TABLE IF NOT EXISTS cards (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            id {pk},
             name TEXT NOT NULL,
             slug TEXT UNIQUE NOT NULL,
             type TEXT NOT NULL,
@@ -593,37 +690,45 @@ def ensure_db():
             puzzle_language TEXT NOT NULL DEFAULT 'any',
             description TEXT NOT NULL,
             flavor TEXT NOT NULL
-        );
+        )
+    """,
+    )
+
+    _ddl(
+        conn,
+        """
         CREATE TABLE IF NOT EXISTS player_cards (
             user_id INTEGER NOT NULL REFERENCES users(id),
             card_id INTEGER NOT NULL REFERENCES cards(id),
             quantity INTEGER DEFAULT 1,
             PRIMARY KEY (user_id, card_id)
-        );
+        )
+    """,
+    )
+
+    _ddl(
+        conn,
+        f"""
         CREATE TABLE IF NOT EXISTS duel_history (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            id {pk},
             user_id INTEGER REFERENCES users(id),
             result TEXT NOT NULL,
             turns INTEGER NOT NULL,
             player_hp_remaining INTEGER,
             played_at TEXT NOT NULL
-        );
-    """)
+        )
+    """,
+    )
+
     # Migrate existing tables: add user_id column if not present
     for table in ("high_scores", "sessions", "achievements"):
-        try:
-            conn.execute(
-                f"ALTER TABLE {table} ADD COLUMN user_id INTEGER REFERENCES users(id)"
-            )
-        except Exception:
-            pass  # Column already exists
-    conn.commit()
+        _ddl(
+            conn, f"ALTER TABLE {table} ADD COLUMN user_id INTEGER REFERENCES users(id)"
+        )
+
     # Migrate: add grade_band column to puzzles if missing
-    try:
-        conn.execute("ALTER TABLE puzzles ADD COLUMN grade_band TEXT DEFAULT 'high'")
-        conn.commit()
-    except Exception:
-        pass
+    _ddl(conn, "ALTER TABLE puzzles ADD COLUMN grade_band TEXT DEFAULT 'high'")
+
     seed_cards(conn)
     conn.close()
 
@@ -646,20 +751,32 @@ def calc_points(base_points: int, time_taken: float, difficulty: int) -> int:
 
 
 def new_game_session(conn, user_id=None):
-    cur = conn.execute(
-        "INSERT INTO sessions (started_at, score, puzzles_done, correct, user_id) VALUES (?, 0, 0, 0, ?)",
-        (datetime.now().isoformat(), user_id),
-    )
-    conn.commit()
-    return cur.lastrowid
+    if USE_POSTGRES:
+        cur = db_exec(
+            conn,
+            "INSERT INTO sessions (started_at, score, puzzles_done, correct, user_id) VALUES (?, 0, 0, 0, ?) RETURNING id",
+            (datetime.now().isoformat(), user_id),
+        )
+        conn.commit()
+        result = cur.fetchone()
+        return result["id"] if isinstance(result, dict) else result[0]
+    else:
+        cur = db_exec(
+            conn,
+            "INSERT INTO sessions (started_at, score, puzzles_done, correct, user_id) VALUES (?, 0, 0, 0, ?)",
+            (datetime.now().isoformat(), user_id),
+        )
+        conn.commit()
+        return cur.lastrowid
 
 
 def get_game_session(conn, session_id):
-    return conn.execute("SELECT * FROM sessions WHERE id=?", (session_id,)).fetchone()
+    return db_exec(conn, "SELECT * FROM sessions WHERE id=?", (session_id,)).fetchone()
 
 
 def update_game_session(conn, session_id, score_delta, correct_delta):
-    conn.execute(
+    db_exec(
+        conn,
         """UPDATE sessions
            SET score = score + ?,
                puzzles_done = puzzles_done + 1,
@@ -671,7 +788,8 @@ def update_game_session(conn, session_id, score_delta, correct_delta):
 
 
 def end_game_session(conn, session_id, user_id=None):
-    conn.execute(
+    db_exec(
+        conn,
         "UPDATE sessions SET ended_at=? WHERE id=?",
         (datetime.now().isoformat(), session_id),
     )
@@ -681,7 +799,8 @@ def end_game_session(conn, session_id, user_id=None):
         round(row["correct"] / row["puzzles_done"] * 100) if row["puzzles_done"] else 0
     )
     # Save to high scores
-    conn.execute(
+    db_exec(
+        conn,
         "INSERT INTO high_scores (score, puzzles_done, accuracy, achieved_at, user_id) VALUES (?,?,?,?,?)",
         (
             row["score"],
@@ -701,9 +820,9 @@ def end_game_session(conn, session_id, user_id=None):
 def pick_puzzle(conn, session_id, language=None, grade=None):
     """Pick a puzzle not yet seen in this session."""
     seen_ids = [
-        r[0]
-        for r in conn.execute(
-            "SELECT puzzle_id FROM answers WHERE session_id=?", (session_id,)
+        (r["puzzle_id"] if isinstance(r, dict) else r[0])
+        for r in db_exec(
+            conn, "SELECT puzzle_id FROM answers WHERE session_id=?", (session_id,)
         ).fetchall()
     ]
     use_grade = grade and grade != "all"
@@ -711,23 +830,27 @@ def pick_puzzle(conn, session_id, language=None, grade=None):
         if seen_ids:
             placeholder = ",".join("?" * len(seen_ids))
             if use_grade:
-                row = conn.execute(
+                row = db_exec(
+                    conn,
                     f"SELECT * FROM puzzles WHERE language=? AND grade_band=? AND id NOT IN ({placeholder}) ORDER BY RANDOM() LIMIT 1",
                     [language, grade] + seen_ids,
                 ).fetchone()
             else:
-                row = conn.execute(
+                row = db_exec(
+                    conn,
                     f"SELECT * FROM puzzles WHERE language=? AND id NOT IN ({placeholder}) ORDER BY RANDOM() LIMIT 1",
                     [language] + seen_ids,
                 ).fetchone()
         else:
             if use_grade:
-                row = conn.execute(
+                row = db_exec(
+                    conn,
                     "SELECT * FROM puzzles WHERE language=? AND grade_band=? ORDER BY RANDOM() LIMIT 1",
                     (language, grade),
                 ).fetchone()
             else:
-                row = conn.execute(
+                row = db_exec(
+                    conn,
                     "SELECT * FROM puzzles WHERE language=? ORDER BY RANDOM() LIMIT 1",
                     (language,),
                 ).fetchone()
@@ -735,30 +858,34 @@ def pick_puzzle(conn, session_id, language=None, grade=None):
         if seen_ids:
             placeholder = ",".join("?" * len(seen_ids))
             if use_grade:
-                row = conn.execute(
+                row = db_exec(
+                    conn,
                     f"SELECT * FROM puzzles WHERE grade_band=? AND id NOT IN ({placeholder}) ORDER BY RANDOM() LIMIT 1",
                     [grade] + seen_ids,
                 ).fetchone()
             else:
-                row = conn.execute(
+                row = db_exec(
+                    conn,
                     f"SELECT * FROM puzzles WHERE id NOT IN ({placeholder}) ORDER BY RANDOM() LIMIT 1",
                     seen_ids,
                 ).fetchone()
         else:
             if use_grade:
-                row = conn.execute(
+                row = db_exec(
+                    conn,
                     "SELECT * FROM puzzles WHERE grade_band=? ORDER BY RANDOM() LIMIT 1",
                     (grade,),
                 ).fetchone()
             else:
-                row = conn.execute(
-                    "SELECT * FROM puzzles ORDER BY RANDOM() LIMIT 1"
+                row = db_exec(
+                    conn, "SELECT * FROM puzzles ORDER BY RANDOM() LIMIT 1"
                 ).fetchone()
     return row
 
 
 def get_high_scores(conn, limit=10):
-    return conn.execute(
+    return db_exec(
+        conn,
         """SELECT h.score, h.puzzles_done, h.accuracy, h.achieved_at, u.username
            FROM high_scores h
            LEFT JOIN users u ON h.user_id = u.id
@@ -789,11 +916,14 @@ def get_rank(total_xp):
 
 def get_player(conn):
     """Return player row (creates if missing)."""
-    row = conn.execute("SELECT * FROM player WHERE id=1").fetchone()
+    row = db_exec(conn, "SELECT * FROM player WHERE id=1").fetchone()
     if not row:
-        conn.execute("INSERT OR IGNORE INTO player (id, total_xp) VALUES (1, 0)")
+        db_exec(
+            conn,
+            "INSERT INTO player (id, total_xp) VALUES (1, 0) ON CONFLICT (id) DO NOTHING",
+        )
         conn.commit()
-        row = conn.execute("SELECT * FROM player WHERE id=1").fetchone()
+        row = db_exec(conn, "SELECT * FROM player WHERE id=1").fetchone()
     return row
 
 
@@ -803,7 +933,7 @@ def award_xp(conn, points_earned):
     row = get_player(conn)
     old_xp = row["total_xp"]
     new_xp = old_xp + xp_earned
-    conn.execute("UPDATE player SET total_xp=? WHERE id=1", (new_xp,))
+    db_exec(conn, "UPDATE player SET total_xp=? WHERE id=1", (new_xp,))
     old_rank = get_rank(old_xp)[0]
     new_rank = get_rank(new_xp)[0]
     return xp_earned, new_xp, old_rank, new_rank
@@ -817,12 +947,12 @@ def get_current_user(conn):
     user_id = session.get("user_id")
     if not user_id:
         return None
-    return conn.execute("SELECT * FROM users WHERE id=?", (user_id,)).fetchone()
+    return db_exec(conn, "SELECT * FROM users WHERE id=?", (user_id,)).fetchone()
 
 
 def get_user_xp(conn, user_id):
     """Get XP for a specific user."""
-    row = conn.execute("SELECT total_xp FROM users WHERE id=?", (user_id,)).fetchone()
+    row = db_exec(conn, "SELECT total_xp FROM users WHERE id=?", (user_id,)).fetchone()
     return row["total_xp"] if row else 0
 
 
@@ -830,7 +960,7 @@ def award_user_xp(conn, user_id, amount):
     """Award XP to user. Returns (old_rank, new_rank)."""
     old_xp = get_user_xp(conn, user_id)
     new_xp = old_xp + amount
-    conn.execute("UPDATE users SET total_xp=? WHERE id=?", (new_xp, user_id))
+    db_exec(conn, "UPDATE users SET total_xp=? WHERE id=?", (new_xp, user_id))
     old_rank = get_rank(old_xp)[0]
     new_rank = get_rank(new_xp)[0]
     return old_rank, new_rank
@@ -842,20 +972,24 @@ def check_achievements(conn, session_id, is_correct, time_taken, difficulty):
 
     def already(key):
         return (
-            conn.execute("SELECT 1 FROM achievements WHERE key=?", (key,)).fetchone()
+            db_exec(conn, "SELECT 1 FROM achievements WHERE key=?", (key,)).fetchone()
             is not None
         )
 
     def earn(key):
         if key in ACHIEVEMENTS and not already(key):
-            conn.execute(
+            db_exec(
+                conn,
                 "INSERT INTO achievements (key, earned_at) VALUES (?,?)",
                 (key, datetime.now().isoformat()),
             )
             new_achievements.append({"key": key, **ACHIEVEMENTS[key]})
 
     total_correct = (
-        conn.execute("SELECT SUM(was_correct) FROM answers").fetchone()[0] or 0
+        _scalar(
+            db_exec(conn, "SELECT SUM(was_correct) AS s FROM answers").fetchone(), "s"
+        )
+        or 0
     )
 
     if is_correct:
@@ -871,12 +1005,19 @@ def check_achievements(conn, session_id, is_correct, time_taken, difficulty):
             earn("total_100")
 
         # Polyglot: 3+ languages correct in this session
-        sess_langs = conn.execute(
-            """SELECT COUNT(DISTINCT p.language) FROM answers a
+        sess_langs = (
+            _scalar(
+                db_exec(
+                    conn,
+                    """SELECT COUNT(DISTINCT p.language) AS cnt FROM answers a
                JOIN puzzles p ON a.puzzle_id = p.id
                WHERE a.session_id=? AND a.was_correct=1""",
-            (session_id,),
-        ).fetchone()[0]
+                    (session_id,),
+                ).fetchone(),
+                "cnt",
+            )
+            or 0
+        )
         if sess_langs >= 3:
             earn("polyglot")
 
@@ -889,13 +1030,14 @@ def check_session_achievements(conn, session_id, row, accuracy):
 
     def already(key):
         return (
-            conn.execute("SELECT 1 FROM achievements WHERE key=?", (key,)).fetchone()
+            db_exec(conn, "SELECT 1 FROM achievements WHERE key=?", (key,)).fetchone()
             is not None
         )
 
     def earn(key):
         if key in ACHIEVEMENTS and not already(key):
-            conn.execute(
+            db_exec(
+                conn,
                 "INSERT INTO achievements (key, earned_at) VALUES (?,?)",
                 (key, datetime.now().isoformat()),
             )
@@ -936,14 +1078,16 @@ XP_CARD_UNLOCKS = [
 
 def ensure_starter_deck(conn, user_id):
     """Give every new user the 8 common cards if they have none."""
-    count = conn.execute(
-        "SELECT COUNT(*) FROM player_cards WHERE user_id=?", (user_id,)
-    ).fetchone()[0]
+    row = db_exec(
+        conn, "SELECT COUNT(*) as cnt FROM player_cards WHERE user_id=?", (user_id,)
+    ).fetchone()
+    count = row["cnt"] if isinstance(row, dict) else row[0]
     if count == 0:
-        commons = conn.execute("SELECT id FROM cards WHERE rarity='common'").fetchall()
+        commons = db_exec(conn, "SELECT id FROM cards WHERE rarity='common'").fetchall()
         for c in commons:
-            conn.execute(
-                "INSERT OR IGNORE INTO player_cards (user_id, card_id, quantity) VALUES (?,?,1)",
+            db_exec(
+                conn,
+                "INSERT INTO player_cards (user_id, card_id, quantity) VALUES (?,?,1) ON CONFLICT (user_id, card_id) DO NOTHING",
                 (user_id, c["id"]),
             )
         conn.commit()
@@ -956,17 +1100,19 @@ def check_card_unlocks(conn, user_id):
     for threshold, slugs in XP_CARD_UNLOCKS:
         if xp >= threshold:
             for slug in slugs:
-                card = conn.execute(
-                    "SELECT id, name FROM cards WHERE slug=?", (slug,)
+                card = db_exec(
+                    conn, "SELECT id, name FROM cards WHERE slug=?", (slug,)
                 ).fetchone()
                 if card:
-                    existing = conn.execute(
+                    existing = db_exec(
+                        conn,
                         "SELECT 1 FROM player_cards WHERE user_id=? AND card_id=?",
                         (user_id, card["id"]),
                     ).fetchone()
                     if not existing:
-                        conn.execute(
-                            "INSERT OR IGNORE INTO player_cards (user_id, card_id, quantity) VALUES (?,?,1)",
+                        db_exec(
+                            conn,
+                            "INSERT INTO player_cards (user_id, card_id, quantity) VALUES (?,?,1) ON CONFLICT (user_id, card_id) DO NOTHING",
                             (user_id, card["id"]),
                         )
                         unlocked.append(card["name"])
@@ -984,7 +1130,9 @@ def index():
     grade = request.args.get("grade", "all")
     conn = get_db()
     scores = get_high_scores(conn, 5)
-    puzzle_count = conn.execute("SELECT COUNT(*) FROM puzzles").fetchone()[0]
+    puzzle_count = _scalar(
+        db_exec(conn, "SELECT COUNT(*) AS cnt FROM puzzles").fetchone(), "cnt"
+    )
 
     current_user = get_current_user(conn)
     if current_user:
@@ -1036,20 +1184,31 @@ def register():
 
         if not error:
             conn = get_db()
-            existing = conn.execute(
-                "SELECT id FROM users WHERE username=?", (username,)
+            existing = db_exec(
+                conn, "SELECT id FROM users WHERE LOWER(username)=LOWER(?)", (username,)
             ).fetchone()
             if existing:
                 error = "That callsign is already taken."
                 conn.close()
             else:
                 pin_hash = generate_password_hash(pin) if pin else None
-                cur = conn.execute(
-                    "INSERT INTO users (username, pin_hash, created_at, total_xp) VALUES (?,?,?,0)",
-                    (username, pin_hash, datetime.now().isoformat()),
-                )
-                conn.commit()
-                user_id = cur.lastrowid
+                if USE_POSTGRES:
+                    cur = db_exec(
+                        conn,
+                        "INSERT INTO users (username, pin_hash, created_at, total_xp) VALUES (?,?,?,0) RETURNING id",
+                        (username, pin_hash, datetime.now().isoformat()),
+                    )
+                    conn.commit()
+                    result = cur.fetchone()
+                    user_id = result["id"] if isinstance(result, dict) else result[0]
+                else:
+                    cur = db_exec(
+                        conn,
+                        "INSERT INTO users (username, pin_hash, created_at, total_xp) VALUES (?,?,?,0)",
+                        (username, pin_hash, datetime.now().isoformat()),
+                    )
+                    conn.commit()
+                    user_id = cur.lastrowid
                 ensure_starter_deck(conn, user_id)
                 conn.close()
                 session.clear()
@@ -1072,8 +1231,8 @@ def login():
             error = "Callsign required."
         else:
             conn = get_db()
-            user = conn.execute(
-                "SELECT * FROM users WHERE username=?", (username,)
+            user = db_exec(
+                conn, "SELECT * FROM users WHERE LOWER(username)=LOWER(?)", (username,)
             ).fetchone()
             conn.close()
 
@@ -1176,7 +1335,7 @@ def submit():
         return jsonify({"error": "no session"}), 400
 
     conn = get_db()
-    p = conn.execute("SELECT * FROM puzzles WHERE id=?", (puzzle_id,)).fetchone()
+    p = db_exec(conn, "SELECT * FROM puzzles WHERE id=?", (puzzle_id,)).fetchone()
     if not p:
         conn.close()
         return jsonify({"error": "puzzle not found"}), 404
@@ -1205,7 +1364,8 @@ def submit():
         session["lives"] = lives
 
     # Log the answer
-    conn.execute(
+    db_exec(
+        conn,
         """INSERT INTO answers (session_id, puzzle_id, answered_at, time_taken, was_correct, points_earned)
            VALUES (?,?,?,?,?,?)""",
         (
@@ -1234,8 +1394,10 @@ def submit():
         base_xp, new_total_xp, old_rank, new_rank = award_xp(conn, points_earned)
         xp_earned = base_xp + combo_bonus
         if combo_bonus:
-            conn.execute(
-                "UPDATE player SET total_xp = total_xp + ? WHERE id=1", (combo_bonus,)
+            db_exec(
+                conn,
+                "UPDATE player SET total_xp = total_xp + ? WHERE id=1",
+                (combo_bonus,),
             )
             new_total_xp += combo_bonus
             new_rank = get_rank(new_total_xp)[0]
@@ -1316,14 +1478,15 @@ def scores():
 def leaderboard():
     ensure_db()
     conn = get_db()
-    rows = conn.execute(
+    rows = db_exec(
+        conn,
         """SELECT u.username, u.total_xp, COUNT(DISTINCT h.id) as games_played,
                   MAX(h.score) as best_score
            FROM users u
            LEFT JOIN high_scores h ON h.user_id = u.id
-           GROUP BY u.id
+           GROUP BY u.id, u.username, u.total_xp
            ORDER BY u.total_xp DESC
-           LIMIT 50"""
+           LIMIT 50""",
     ).fetchall()
     current_user = get_current_user(conn)
     conn.close()
@@ -1352,7 +1515,7 @@ def leaderboard():
 def achievements_page():
     ensure_db()
     conn = get_db()
-    earned_rows = conn.execute("SELECT key, earned_at FROM achievements").fetchall()
+    earned_rows = db_exec(conn, "SELECT key, earned_at FROM achievements").fetchall()
     earned = {r["key"]: r["earned_at"] for r in earned_rows}
     current_user = get_current_user(conn)
     if current_user:
@@ -1402,7 +1565,8 @@ def duel():
     duel_state = session.get("duel")
 
     # Get user's cards with card details
-    cards = conn.execute(
+    cards = db_exec(
+        conn,
         """SELECT c.* FROM player_cards pc
            JOIN cards c ON pc.card_id = c.id
            WHERE pc.user_id = ?
@@ -1430,7 +1594,8 @@ def duel_start():
 
     ensure_starter_deck(conn, current_user["id"])
 
-    card_rows = conn.execute(
+    card_rows = db_exec(
+        conn,
         "SELECT card_id FROM player_cards WHERE user_id=?",
         (current_user["id"],),
     ).fetchall()
@@ -1468,24 +1633,27 @@ def duel_play():
         return redirect(url_for("duel"))
 
     conn = get_db()
-    card = conn.execute("SELECT * FROM cards WHERE id=?", (card_id,)).fetchone()
+    card = db_exec(conn, "SELECT * FROM cards WHERE id=?", (card_id,)).fetchone()
 
     lang = card["puzzle_language"]
     diff = card["puzzle_difficulty"]
     if lang == "any":
-        puzzle = conn.execute(
+        puzzle = db_exec(
+            conn,
             "SELECT id FROM puzzles WHERE difficulty=? ORDER BY RANDOM() LIMIT 1",
             (diff,),
         ).fetchone()
     else:
-        puzzle = conn.execute(
+        puzzle = db_exec(
+            conn,
             "SELECT id FROM puzzles WHERE difficulty=? AND language=? ORDER BY RANDOM() LIMIT 1",
             (diff, lang),
         ).fetchone()
 
     # Fallback if no puzzle found for that language/diff
     if not puzzle:
-        puzzle = conn.execute(
+        puzzle = db_exec(
+            conn,
             "SELECT id FROM puzzles WHERE difficulty<=? ORDER BY RANDOM() LIMIT 1",
             (diff,),
         ).fetchone()
@@ -1508,11 +1676,11 @@ def duel_puzzle():
         return redirect(url_for("duel"))
 
     conn = get_db()
-    puzzle = conn.execute(
-        "SELECT * FROM puzzles WHERE id=?", (duel_state["active_puzzle_id"],)
+    puzzle = db_exec(
+        conn, "SELECT * FROM puzzles WHERE id=?", (duel_state["active_puzzle_id"],)
     ).fetchone()
-    card = conn.execute(
-        "SELECT * FROM cards WHERE id=?", (duel_state["active_card_id"],)
+    card = db_exec(
+        conn, "SELECT * FROM cards WHERE id=?", (duel_state["active_card_id"],)
     ).fetchone()
     conn.close()
 
@@ -1535,11 +1703,11 @@ def duel_answer():
     user_answer = (data.get("answer") or "").strip()
 
     conn = get_db()
-    puzzle = conn.execute(
-        "SELECT * FROM puzzles WHERE id=?", (duel_state["active_puzzle_id"],)
+    puzzle = db_exec(
+        conn, "SELECT * FROM puzzles WHERE id=?", (duel_state["active_puzzle_id"],)
     ).fetchone()
-    card = conn.execute(
-        "SELECT * FROM cards WHERE id=?", (duel_state["active_card_id"],)
+    card = db_exec(
+        conn, "SELECT * FROM cards WHERE id=?", (duel_state["active_card_id"],)
     ).fetchone()
 
     correct_answer = puzzle["answer"].strip()
@@ -1637,7 +1805,8 @@ def duel_answer():
         result = "loss"
         current_user = get_current_user(conn)
         if current_user:
-            conn.execute(
+            db_exec(
+                conn,
                 "INSERT INTO duel_history (user_id, result, turns, player_hp_remaining, played_at) VALUES (?,?,?,?,?)",
                 (
                     current_user["id"],
@@ -1678,8 +1847,8 @@ def inject_nav_user():
     if user_id:
         try:
             conn = get_db()
-            row = conn.execute(
-                "SELECT username FROM users WHERE id=?", (user_id,)
+            row = db_exec(
+                conn, "SELECT username FROM users WHERE id=?", (user_id,)
             ).fetchone()
             conn.close()
             if row:
