@@ -59,7 +59,7 @@
 </div>
 
 <script>
-const PUZZLE_TYPE = "{{ puzzle.type }}";
+const PUZZLE_TYPE = {{ puzzle.type | tojson }};
 let answered = false;
 
 function showHint() {

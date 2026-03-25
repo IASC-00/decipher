@@ -20,12 +20,18 @@ from flask import (
     session,
     url_for,
 )
+from flask_limiter import Limiter
+from flask_limiter.util import get_remote_address
 from werkzeug.security import check_password_hash, generate_password_hash
 
 DB_PATH = Path.home() / ".decipher" / "decipher.db"
 
 app = Flask(__name__)
-app.secret_key = "decipher-local-secret-2025"
+app.secret_key = os.environ.get("SECRET_KEY", "decipher-local-secret-2025")
+
+limiter = Limiter(
+    get_remote_address, app=app, default_limits=[], storage_uri="memory://"
+)
 
 # Game constants
 LIVES_PER_SESSION = 3
@@ -1046,6 +1052,7 @@ def register():
                 user_id = cur.lastrowid
                 ensure_starter_deck(conn, user_id)
                 conn.close()
+                session.clear()
                 session["user_id"] = user_id
                 return redirect(url_for("index"))
 
@@ -1053,6 +1060,7 @@ def register():
 
 
 @app.route("/login", methods=["GET", "POST"])
+@limiter.limit("20 per minute; 5 per 10 seconds", methods=["POST"])
 def login():
     ensure_db()
     error = None
@@ -1074,6 +1082,7 @@ def login():
             elif user["pin_hash"] and not check_password_hash(user["pin_hash"], pin):
                 error = "Invalid PIN."
             else:
+                session.clear()
                 session["user_id"] = user["id"]
                 return redirect(url_for("index"))
 

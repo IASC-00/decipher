@@ -84,9 +84,9 @@
 <script>
 const PUZZLE_ID   = {{ puzzle.id }};
 const TIME_LIMIT  = {{ time_limit }};
-const LANG        = "{{ lang }}";
+const LANG        = {{ lang | tojson }};
 const PRACTICE    = {{ 'true' if practice else 'false' }};
-const PUZZLE_TYPE = "{{ puzzle.type }}";
+const PUZZLE_TYPE = {{ puzzle.type | tojson }};
 let startTime     = Date.now();
 let timerInterval;
 let answered      = false;
