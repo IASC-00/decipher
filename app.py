@@ -10,7 +10,16 @@ import sqlite3
 from datetime import datetime
 from pathlib import Path
 
-from flask import Flask, jsonify, redirect, render_template, request, session, url_for
+from flask import (
+    Flask,
+    jsonify,
+    redirect,
+    render_template,
+    request,
+    send_from_directory,
+    session,
+    url_for,
+)
 from werkzeug.security import check_password_hash, generate_password_hash
 
 DB_PATH = Path.home() / ".decipher" / "decipher.db"
@@ -250,21 +259,297 @@ _CARD_SEED_DATA = [
         "Steal 8 HP",
         "malloc(enemy->soul)",
     ),
+    # ── New Common cards ──────────────────────────────────────────────────────
+    (
+        "Null Check",
+        "null_check",
+        "shield",
+        "common",
+        3,
+        1,
+        "javascript",
+        "Blocks 3 incoming damage",
+        "if (x !== null) { survive(); }",
+    ),
+    (
+        "List Append",
+        "list_append",
+        "heal",
+        "common",
+        2,
+        1,
+        "python",
+        "Restores 2 HP",
+        "enemies.append(defeated)",
+    ),
+    (
+        "CSS Reset",
+        "css_reset",
+        "shield",
+        "common",
+        4,
+        1,
+        "css",
+        "Blocks 4 incoming damage",
+        "* { damage: none; }",
+    ),
+    (
+        "Count Query",
+        "count_query",
+        "attack",
+        "common",
+        3,
+        1,
+        "sql",
+        "Deals 3 damage",
+        "SELECT COUNT(*) FROM enemies",
+    ),
+    (
+        "Arrow Strike",
+        "arrow_strike",
+        "attack",
+        "common",
+        4,
+        1,
+        "javascript",
+        "Deals 4 damage",
+        "const hit = () => dmg * 2",
+    ),
+    (
+        "Try Catch",
+        "try_catch",
+        "shield",
+        "common",
+        3,
+        1,
+        "python",
+        "Blocks 3 incoming damage",
+        "try: survive() except: pass",
+    ),
+    (
+        "innerHTML Inject",
+        "innerhtml_inject",
+        "attack",
+        "common",
+        3,
+        1,
+        "javascript",
+        "Deals 3 damage",
+        "el.innerHTML = '<pain>'",
+    ),
+    (
+        "WHERE Clause",
+        "where_clause",
+        "heal",
+        "common",
+        3,
+        1,
+        "sql",
+        "Restores 3 HP",
+        "WHERE hp > 0",
+    ),
+    (
+        "Float Clear",
+        "float_clear",
+        "shield",
+        "common",
+        2,
+        1,
+        "css",
+        "Blocks 2 incoming damage",
+        "clear: both /* no hits allowed */",
+    ),
+    (
+        "Ternary Strike",
+        "ternary_strike",
+        "attack",
+        "common",
+        4,
+        1,
+        "python",
+        "Deals 4 damage",
+        "dmg = big if angry else small",
+    ),
+    (
+        "Slice Attack",
+        "slice_attack",
+        "attack",
+        "common",
+        3,
+        1,
+        "python",
+        "Deals 3 damage",
+        "enemy[0:hp]",
+    ),
+    (
+        "Event Listener",
+        "event_listener",
+        "heal",
+        "common",
+        2,
+        1,
+        "javascript",
+        "Restores 2 HP",
+        "on('heal', restore)",
+    ),
+    # ── New Rare cards ────────────────────────────────────────────────────────
+    (
+        "Async Assault",
+        "async_assault",
+        "attack",
+        "rare",
+        6,
+        2,
+        "javascript",
+        "Deals 6 damage",
+        "await fetch('/enemy/destroy')",
+    ),
+    (
+        "Generator Drain",
+        "generator_drain",
+        "drain",
+        "rare",
+        4,
+        2,
+        "python",
+        "Steal 4 HP from enemy",
+        "yield from enemy.lifeforce",
+    ),
+    (
+        "Grid Lockdown",
+        "grid_lockdown",
+        "shield",
+        "rare",
+        5,
+        2,
+        "css",
+        "Blocks 5 incoming damage",
+        "grid-template: impenetrable",
+    ),
+    (
+        "GROUP BY Drain",
+        "group_by_drain",
+        "drain",
+        "rare",
+        3,
+        2,
+        "sql",
+        "Steal 3 HP from enemy",
+        "GROUP BY your_hp HAVING SUM < 0",
+    ),
+    (
+        "Decorator Strike",
+        "decorator_strike",
+        "attack",
+        "rare",
+        7,
+        2,
+        "python",
+        "Deals 7 damage",
+        "@devastating\ndef hit(): ...",
+    ),
+    (
+        "Promise Chain",
+        "promise_chain",
+        "attack",
+        "rare",
+        5,
+        2,
+        "javascript",
+        "Deals 5 damage",
+        ".then(deal_damage).then(more)",
+    ),
+    (
+        "Subquery Snipe",
+        "subquery_snipe",
+        "attack",
+        "rare",
+        6,
+        2,
+        "sql",
+        "Deals 6 damage",
+        "SELECT (SELECT max_pain FROM you)",
+    ),
+    (
+        "Class Barrier",
+        "class_barrier",
+        "shield",
+        "rare",
+        6,
+        2,
+        "python",
+        "Blocks 6 incoming damage",
+        "class Shield: __init__(self)",
+    ),
+    (
+        "Animation Dodge",
+        "animation_dodge",
+        "shield",
+        "rare",
+        5,
+        2,
+        "css",
+        "Blocks 5 incoming damage",
+        "animation: dodge 0.1s forwards",
+    ),
+    (
+        "Closure Leech",
+        "closure_leech",
+        "drain",
+        "rare",
+        5,
+        2,
+        "javascript",
+        "Steal 5 HP from enemy",
+        "(function(){ steal(enemy.hp) })()",
+    ),
+    # ── New Legendary cards ───────────────────────────────────────────────────
+    (
+        "Infinite Loop",
+        "infinite_loop",
+        "attack",
+        "legendary",
+        14,
+        3,
+        "python",
+        "Deals 14 damage",
+        "while True: attack()",
+    ),
+    (
+        "SQL Injection",
+        "sql_injection",
+        "drain",
+        "legendary",
+        10,
+        3,
+        "sql",
+        "Steal 10 HP",
+        "'; DROP TABLE enemies; --",
+    ),
+    (
+        "Undefined Void",
+        "undefined_void",
+        "attack",
+        "legendary",
+        12,
+        3,
+        "javascript",
+        "Deals 12 damage",
+        "typeof enemy === 'undefined'",
+    ),
 ]
 
 
 def seed_cards(conn):
-    """Insert card seed data if cards table is empty."""
-    count = conn.execute("SELECT COUNT(*) FROM cards").fetchone()[0]
-    if count == 0:
-        for card in _CARD_SEED_DATA:
-            conn.execute(
-                """INSERT OR IGNORE INTO cards
-                    (name, slug, type, rarity, effect_value, puzzle_difficulty, puzzle_language, description, flavor)
-                    VALUES (?,?,?,?,?,?,?,?,?)""",
-                card,
-            )
-        conn.commit()
+    """Insert all card seed data using INSERT OR IGNORE so existing cards are never duplicated."""
+    for card in _CARD_SEED_DATA:
+        conn.execute(
+            """INSERT OR IGNORE INTO cards
+                (name, slug, type, rarity, effect_value, puzzle_difficulty, puzzle_language, description, flavor)
+                VALUES (?,?,?,?,?,?,?,?,?)""",
+            card,
+        )
+    conn.commit()
 
 
 def ensure_db():
@@ -327,6 +612,12 @@ def ensure_db():
         except Exception:
             pass  # Column already exists
     conn.commit()
+    # Migrate: add grade_band column to puzzles if missing
+    try:
+        conn.execute("ALTER TABLE puzzles ADD COLUMN grade_band TEXT DEFAULT 'high'")
+        conn.commit()
+    except Exception:
+        pass
     seed_cards(conn)
     conn.close()
 
@@ -401,7 +692,7 @@ def end_game_session(conn, session_id, user_id=None):
 # ── Puzzle selection ──────────────────────────────────────────────────────────
 
 
-def pick_puzzle(conn, session_id, language=None):
+def pick_puzzle(conn, session_id, language=None, grade=None):
     """Pick a puzzle not yet seen in this session."""
     seen_ids = [
         r[0]
@@ -409,29 +700,54 @@ def pick_puzzle(conn, session_id, language=None):
             "SELECT puzzle_id FROM answers WHERE session_id=?", (session_id,)
         ).fetchall()
     ]
+    use_grade = grade and grade != "all"
     if language and language != "all":
         if seen_ids:
             placeholder = ",".join("?" * len(seen_ids))
-            row = conn.execute(
-                f"SELECT * FROM puzzles WHERE language=? AND id NOT IN ({placeholder}) ORDER BY RANDOM() LIMIT 1",
-                [language] + seen_ids,
-            ).fetchone()
+            if use_grade:
+                row = conn.execute(
+                    f"SELECT * FROM puzzles WHERE language=? AND grade_band=? AND id NOT IN ({placeholder}) ORDER BY RANDOM() LIMIT 1",
+                    [language, grade] + seen_ids,
+                ).fetchone()
+            else:
+                row = conn.execute(
+                    f"SELECT * FROM puzzles WHERE language=? AND id NOT IN ({placeholder}) ORDER BY RANDOM() LIMIT 1",
+                    [language] + seen_ids,
+                ).fetchone()
         else:
-            row = conn.execute(
-                "SELECT * FROM puzzles WHERE language=? ORDER BY RANDOM() LIMIT 1",
-                (language,),
-            ).fetchone()
+            if use_grade:
+                row = conn.execute(
+                    "SELECT * FROM puzzles WHERE language=? AND grade_band=? ORDER BY RANDOM() LIMIT 1",
+                    (language, grade),
+                ).fetchone()
+            else:
+                row = conn.execute(
+                    "SELECT * FROM puzzles WHERE language=? ORDER BY RANDOM() LIMIT 1",
+                    (language,),
+                ).fetchone()
     else:
         if seen_ids:
             placeholder = ",".join("?" * len(seen_ids))
-            row = conn.execute(
-                f"SELECT * FROM puzzles WHERE id NOT IN ({placeholder}) ORDER BY RANDOM() LIMIT 1",
-                seen_ids,
-            ).fetchone()
+            if use_grade:
+                row = conn.execute(
+                    f"SELECT * FROM puzzles WHERE grade_band=? AND id NOT IN ({placeholder}) ORDER BY RANDOM() LIMIT 1",
+                    [grade] + seen_ids,
+                ).fetchone()
+            else:
+                row = conn.execute(
+                    f"SELECT * FROM puzzles WHERE id NOT IN ({placeholder}) ORDER BY RANDOM() LIMIT 1",
+                    seen_ids,
+                ).fetchone()
         else:
-            row = conn.execute(
-                "SELECT * FROM puzzles ORDER BY RANDOM() LIMIT 1"
-            ).fetchone()
+            if use_grade:
+                row = conn.execute(
+                    "SELECT * FROM puzzles WHERE grade_band=? ORDER BY RANDOM() LIMIT 1",
+                    (grade,),
+                ).fetchone()
+            else:
+                row = conn.execute(
+                    "SELECT * FROM puzzles ORDER BY RANDOM() LIMIT 1"
+                ).fetchone()
     return row
 
 
@@ -606,6 +922,9 @@ XP_CARD_UNLOCKS = [
     (500, ["table_drain"]),
     (800, ["the_algorithm"]),
     (1200, ["heap_overflow"]),
+    (1500, ["async_assault", "generator_drain"]),
+    (2000, ["infinite_loop"]),
+    (2500, ["sql_injection", "undefined_void"]),
 ]
 
 
@@ -656,6 +975,7 @@ def check_card_unlocks(conn, user_id):
 @app.route("/")
 def index():
     ensure_db()
+    grade = request.args.get("grade", "all")
     conn = get_db()
     scores = get_high_scores(conn, 5)
     puzzle_count = conn.execute("SELECT COUNT(*) FROM puzzles").fetchone()[0]
@@ -686,6 +1006,7 @@ def index():
         total_xp=total_xp,
         rank_pct=rank_pct,
         current_user=user_info,
+        selected_grade=grade,
     )
 
 
@@ -770,6 +1091,7 @@ def play():
     """Start a new game session."""
     ensure_db()
     lang = request.args.get("lang", "all")
+    grade = request.args.get("grade", "all")
     practice = request.args.get("practice", "0") == "1"
     conn = get_db()
     user = get_current_user(conn)
@@ -778,6 +1100,7 @@ def play():
     session["game_id"] = sid
     session["lives"] = 999 if practice else LIVES_PER_SESSION
     session["lang"] = lang
+    session["grade"] = grade
     session["practice"] = practice
     return redirect(url_for("puzzle"))
 
@@ -795,7 +1118,8 @@ def puzzle():
 
     conn = get_db()
     game = get_game_session(conn, sid)
-    p = pick_puzzle(conn, sid, lang)
+    grade = session.get("grade", "all")
+    p = pick_puzzle(conn, sid, lang, grade)
 
     if not p:
         # No more puzzles — game over (won)
@@ -1354,6 +1678,21 @@ def inject_nav_user():
         except Exception:
             pass
     return {"nav_username": None, "nav_user_id": None}
+
+
+@app.route("/manifest.json")
+def manifest():
+    return send_from_directory("static", "manifest.json")
+
+
+@app.route("/privacy")
+def privacy():
+    return render_template("privacy.html")
+
+
+@app.route("/terms")
+def terms():
+    return render_template("terms.html")
 
 
 ensure_db()  # run at startup so Render seeds on first boot

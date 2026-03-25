@@ -6,6 +6,12 @@
   <title>{% block title %}Decipher{% endblock %}</title>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/atom-one-dark.min.css">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+  <meta name="theme-color" content="#080c08">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Decipher">
+  <meta name="description" content="Timed code-reading challenges for all ages. Solve puzzles, duel with cards, level up.">
+  <link rel="manifest" href="/static/manifest.json">
 </head>
 <body>
   <div class="scanlines"></div>
@@ -14,6 +20,7 @@
       <span class="prompt">~/</span><span class="brand-text">decipher</span><span class="cursor">█</span>
     </a>
     <div class="nav-right">
+      <button class="nav-link mute-btn" id="mute-btn" onclick="toggleMute()" title="Toggle sound">🔊</button>
       <a href="/achievements" class="nav-link">trophies</a>
       <a href="/duel" class="nav-link">duel</a>
       <a href="/scores" class="nav-link">scoreboard</a>
@@ -66,11 +73,21 @@
   // ── Sound effects (Web Audio API) ────────────────────────────────────────
   const SFX = (() => {
     let ctx = null;
+    // Load mute preference from localStorage
+    let _muted = localStorage.getItem('decipher_muted') === 'true';
+
+    // Update button icon on load
+    document.addEventListener('DOMContentLoaded', () => {
+      const btn = document.getElementById('mute-btn');
+      if (btn) btn.textContent = _muted ? '🔇' : '🔊';
+    });
+
     function getCtx() {
       if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
       return ctx;
     }
     function tone(freq, type, duration, gainVal, delay=0) {
+      if (_muted) return;
       try {
         const c = getCtx();
         const osc = c.createOscillator();
@@ -86,26 +103,38 @@
       } catch(e) {}
     }
     return {
-      correct() {
-        tone(523, 'sine', 0.12, 0.3);
-        tone(784, 'sine', 0.12, 0.3, 0.12);
+      get muted() { return _muted; },
+      setMuted(val) {
+        _muted = val;
+        localStorage.setItem('decipher_muted', val);
+        const btn = document.getElementById('mute-btn');
+        if (btn) btn.textContent = val ? '🔇' : '🔊';
       },
-      wrong() {
-        tone(180, 'sawtooth', 0.25, 0.2);
-      },
-      combo() {
-        tone(523, 'sine', 0.1, 0.25);
-        tone(659, 'sine', 0.1, 0.25, 0.1);
-        tone(784, 'sine', 0.15, 0.3, 0.2);
-      },
-      rankUp() {
-        [523,659,784,1047].forEach((f,i) => tone(f,'sine',0.15,0.3,i*0.1));
-      },
-      tick() {
-        tone(880, 'square', 0.04, 0.08);
-      }
+      correct() { tone(523,'sine',0.12,0.3); tone(784,'sine',0.12,0.3,0.12); },
+      wrong()   { tone(180,'sawtooth',0.25,0.2); },
+      combo()   { tone(523,'sine',0.1,0.25); tone(659,'sine',0.1,0.25,0.1); tone(784,'sine',0.15,0.3,0.2); },
+      rankUp()  { [523,659,784,1047].forEach((f,i) => tone(f,'sine',0.15,0.3,i*0.1)); },
+      tick()    { tone(880,'square',0.04,0.08); }
     };
   })();
+
+  function toggleMute() {
+    SFX.setMuted(!SFX.muted);
+  }
+  </script>
+
+  <footer class="site-footer">
+    <a href="/privacy" class="footer-link">privacy</a>
+    <span class="footer-sep">·</span>
+    <a href="/terms" class="footer-link">terms</a>
+  </footer>
+
+  <script>
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('/static/js/sw.js').catch(() => {});
+    });
+  }
   </script>
 </body>
 </html>

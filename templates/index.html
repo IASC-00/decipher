@@ -41,28 +41,39 @@
     <button class="mode-tab" onclick="setMode(1, this)">Practice</button>
   </div>
 
+  <div class="grade-selector" id="grade-selector">
+    <span class="selector-label">// grade level</span>
+    <div class="grade-tabs">
+      <button class="grade-tab active" data-grade="all" onclick="setGrade(this)">all</button>
+      <button class="grade-tab" data-grade="elementary" onclick="setGrade(this)">elementary (K-5)</button>
+      <button class="grade-tab" data-grade="middle" onclick="setGrade(this)">middle (6-8)</button>
+      <button class="grade-tab" data-grade="high" onclick="setGrade(this)">high school (9-12)</button>
+      <button class="grade-tab" data-grade="college" onclick="setGrade(this)">college</button>
+    </div>
+  </div>
+
   <div class="lang-grid" id="lang-grid">
-    <a href="/play?lang=all" class="lang-btn">
+    <a href="/play?lang=all" class="lang-btn play-link">
       <span class="lb-icon">∞</span>
       <span class="lb-name">All Languages</span>
       <span class="lb-sub">random mix</span>
     </a>
-    <a href="/play?lang=python" class="lang-btn">
+    <a href="/play?lang=python" class="lang-btn play-link">
       <span class="lb-icon">🐍</span>
       <span class="lb-name">Python</span>
       <span class="lb-sub">trace · bug · fill</span>
     </a>
-    <a href="/play?lang=javascript" class="lang-btn">
+    <a href="/play?lang=javascript" class="lang-btn play-link">
       <span class="lb-icon">JS</span>
       <span class="lb-name">JavaScript</span>
       <span class="lb-sub">trace · bug · ==</span>
     </a>
-    <a href="/play?lang=css" class="lang-btn">
+    <a href="/play?lang=css" class="lang-btn play-link">
       <span class="lb-icon">¶</span>
       <span class="lb-name">CSS</span>
       <span class="lb-sub">box model · position</span>
     </a>
-    <a href="/play?lang=sql" class="lang-btn">
+    <a href="/play?lang=sql" class="lang-btn play-link">
       <span class="lb-icon">⊞</span>
       <span class="lb-name">SQL</span>
       <span class="lb-sub">queries · results</span>
@@ -71,16 +82,38 @@
 
   <script>
   let practiceMode = 0;
+  let selectedGrade = '{{ selected_grade }}';
+
   function setMode(mode, btn) {
     practiceMode = mode;
     document.querySelectorAll('.mode-tab').forEach(b => b.classList.remove('active'));
     btn.classList.add('active');
-    document.querySelectorAll('#lang-grid .lang-btn').forEach(a => {
+    updatePlayLinks();
+  }
+
+  function setGrade(btn) {
+    document.querySelectorAll('.grade-tab').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    selectedGrade = btn.dataset.grade;
+    updatePlayLinks();
+  }
+
+  function updatePlayLinks() {
+    document.querySelectorAll('.play-link').forEach(a => {
       const url = new URL(a.href, location.href);
-      url.searchParams.set('practice', mode);
+      url.searchParams.set('practice', practiceMode);
+      url.searchParams.set('grade', selectedGrade);
       a.href = url.toString();
     });
   }
+
+  // Initialize grade tabs from server-side value
+  document.querySelectorAll('.grade-tab').forEach(b => {
+    if (b.dataset.grade === selectedGrade) {
+      document.querySelectorAll('.grade-tab').forEach(x => x.classList.remove('active'));
+      b.classList.add('active');
+    }
+  });
   </script>
 
   {% if high_scores %}
