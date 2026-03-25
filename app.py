@@ -535,6 +535,7 @@ def puzzle():
         row, accuracy = end_game_session(conn, sid, user_id=user_id)
         conn.close()
         session.pop("game_id", None)
+        session["combo"] = 0  # reset combo on completion
         return render_template(
             "result.html",
             reason="complete",
@@ -585,6 +586,18 @@ def submit():
     if is_correct:
         points_earned = calc_points(p["points"], time_taken, p["difficulty"])
 
+    # Combo tracking
+    if is_correct:
+        session["combo"] = session.get("combo", 0) + 1
+    else:
+        session["combo"] = 0
+    current_combo = session["combo"]
+
+    # Combo bonus XP (5 bonus XP per 3-combo tier, only on correct)
+    combo_bonus = 0
+    if is_correct and current_combo >= 3:
+        combo_bonus = (current_combo // 3) * 5
+
     if not is_correct:
         lives -= 1
         session["lives"] = lives
@@ -615,7 +628,15 @@ def submit():
     current_user = get_current_user(conn)
 
     if is_correct:
-        xp_earned, new_total_xp, old_rank, new_rank = award_xp(conn, points_earned)
+        # award_xp converts points -> XP via // 10; combo_bonus is already in XP units
+        base_xp, new_total_xp, old_rank, new_rank = award_xp(conn, points_earned)
+        xp_earned = base_xp + combo_bonus
+        if combo_bonus:
+            conn.execute(
+                "UPDATE player SET total_xp = total_xp + ? WHERE id=1", (combo_bonus,)
+            )
+            new_total_xp += combo_bonus
+            new_rank = get_rank(new_total_xp)[0]
         # Also award XP to the logged-in user account
         if current_user:
             user_old_rank, user_new_rank = award_user_xp(
@@ -636,6 +657,7 @@ def submit():
         conn.commit()
         conn.close()
         session.pop("game_id", None)
+        session["combo"] = 0  # reset combo on game over
         return jsonify(
             {
                 "correct": is_correct,
@@ -650,6 +672,8 @@ def submit():
                 "new_achievements": new_achievements,
                 "rank_up": rank_up,
                 "xp_earned": xp_earned,
+                "combo": current_combo,
+                "combo_bonus": combo_bonus,
             }
         )
 
@@ -666,6 +690,8 @@ def submit():
             "new_achievements": new_achievements,
             "rank_up": rank_up,
             "xp_earned": xp_earned,
+            "combo": current_combo,
+            "combo_bonus": combo_bonus,
         }
     )
 

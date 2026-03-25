@@ -61,6 +61,50 @@
       setTimeout(() => el.remove(), 400);
     }, 4500);
   }
+
+  // ── Sound effects (Web Audio API) ────────────────────────────────────────
+  const SFX = (() => {
+    let ctx = null;
+    function getCtx() {
+      if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
+      return ctx;
+    }
+    function tone(freq, type, duration, gainVal, delay=0) {
+      try {
+        const c = getCtx();
+        const osc = c.createOscillator();
+        const g = c.createGain();
+        osc.connect(g); g.connect(c.destination);
+        osc.type = type;
+        osc.frequency.value = freq;
+        g.gain.setValueAtTime(0, c.currentTime + delay);
+        g.gain.linearRampToValueAtTime(gainVal, c.currentTime + delay + 0.01);
+        g.gain.exponentialRampToValueAtTime(0.001, c.currentTime + delay + duration);
+        osc.start(c.currentTime + delay);
+        osc.stop(c.currentTime + delay + duration + 0.05);
+      } catch(e) {}
+    }
+    return {
+      correct() {
+        tone(523, 'sine', 0.12, 0.3);
+        tone(784, 'sine', 0.12, 0.3, 0.12);
+      },
+      wrong() {
+        tone(180, 'sawtooth', 0.25, 0.2);
+      },
+      combo() {
+        tone(523, 'sine', 0.1, 0.25);
+        tone(659, 'sine', 0.1, 0.25, 0.1);
+        tone(784, 'sine', 0.15, 0.3, 0.2);
+      },
+      rankUp() {
+        [523,659,784,1047].forEach((f,i) => tone(f,'sine',0.15,0.3,i*0.1));
+      },
+      tick() {
+        tone(880, 'square', 0.04, 0.08);
+      }
+    };
+  })();
   </script>
 </body>
 </html>

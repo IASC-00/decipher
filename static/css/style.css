@@ -1110,3 +1110,40 @@ a:hover { text-shadow: 0 0 8px var(--green); }
   color: var(--muted);
   font-size: 0.8rem;
 }
+
+/* ── Game-feel: floating XP numbers ─────────────────────────────────────── */
+
+.xp-float {
+  position: fixed;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 1.1rem;
+  font-weight: 700;
+  color: #39ff14;
+  text-shadow: 0 0 8px #39ff14;
+  pointer-events: none;
+  z-index: 9999;
+  animation: xp-rise 1.2s ease-out forwards;
+}
+
+@keyframes xp-rise {
+  0%   { opacity: 1; transform: translateY(0); }
+  70%  { opacity: 1; transform: translateY(-60px); }
+  100% { opacity: 0; transform: translateY(-90px); }
+}
+
+/* ── Game-feel: combo banner ─────────────────────────────────────────────── */
+
+.combo-banner {
+  text-align: center;
+  font-size: 1.3rem;
+  font-weight: 700;
+  color: #f7c948;
+  text-shadow: 0 0 12px #f7c948;
+  margin: 0.5rem 0;
+  animation: combo-pop 0.4s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+}
+
+@keyframes combo-pop {
+  0%   { opacity: 0; transform: scale(0.5); }
+  100% { opacity: 1; transform: scale(1); }
+}

@@ -82,14 +82,16 @@
 </div>
 
 <script>
-const PUZZLE_ID  = {{ puzzle.id }};
-const TIME_LIMIT = {{ time_limit }};
-const LANG       = "{{ lang }}";
-const PRACTICE   = {{ 'true' if practice else 'false' }};
-let startTime    = Date.now();
+const PUZZLE_ID   = {{ puzzle.id }};
+const TIME_LIMIT  = {{ time_limit }};
+const LANG        = "{{ lang }}";
+const PRACTICE    = {{ 'true' if practice else 'false' }};
+const PUZZLE_TYPE = "{{ puzzle.type }}";
+let startTime     = Date.now();
 let timerInterval;
-let answered     = false;
-let hintShown    = false;
+let answered      = false;
+let hintShown     = false;
+let lastTickSecond = -1;
 
 // ── Timer ─────────────────────────────────────────────────────────────────
 
@@ -116,6 +118,14 @@ function startTimer() {
     // Show hint at 30s
     if (!hintShown && elapsed >= 30) {
       showHint();
+    }
+    // Tick sound in last 10 seconds (once per second)
+    if (remaining <= 10 && remaining > 0 && !answered && typeof SFX !== 'undefined') {
+      const thisSecond = Math.ceil(remaining);
+      if (thisSecond !== lastTickSecond) {
+        lastTickSecond = thisSecond;
+        SFX.tick();
+      }
     }
     // Auto-fail at 0 (not in practice mode)
     if (!PRACTICE && remaining <= 0 && !answered) {
@@ -162,6 +172,30 @@ async function submitAnswer(timeout = false) {
   showFeedback(data, timeout);
 }
 
+// ── Typewriter effect ──────────────────────────────────────────────────────
+function typewrite(el, text, speed=40) {
+  el.textContent = '';
+  let i = 0;
+  const iv = setInterval(() => {
+    el.textContent += text[i];
+    i++;
+    if (i >= text.length) clearInterval(iv);
+  }, speed);
+}
+
+// ── Floating XP number ────────────────────────────────────────────────────
+function showFloatingXP(amount) {
+  const anchor = document.getElementById('answer-area');
+  const rect = anchor.getBoundingClientRect();
+  const el = document.createElement('div');
+  el.className = 'xp-float';
+  el.textContent = '+' + amount + ' XP';
+  el.style.left = (rect.left + rect.width / 2 - 30) + 'px';
+  el.style.top  = (rect.top - 10) + 'px';
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 1400);
+}
+
 function showFeedback(data, timeout) {
   const panel = document.getElementById('feedback');
   panel.className = 'feedback-panel ' + (data.correct ? 'is-correct' : 'is-wrong');
@@ -177,8 +211,36 @@ function showFeedback(data, timeout) {
     scoreEl.classList.remove('score-pop');
     void scoreEl.offsetWidth; // reflow to restart animation
     scoreEl.classList.add('score-pop');
+
+    // SFX
+    if (typeof SFX !== 'undefined') {
+      SFX.correct();
+      if (data.combo >= 3) {
+        setTimeout(() => SFX.combo(), 300);
+      }
+    }
+
+    // Floating XP
+    if (data.xp_earned) showFloatingXP(data.xp_earned);
+
+    // Combo banner (inserted above explanation)
+    if (data.combo >= 3) {
+      const banner = document.createElement('div');
+      banner.className = 'combo-banner';
+      banner.textContent = '🔥 ' + data.combo + 'x COMBO! +' + data.combo_bonus + ' XP';
+      const expEl = document.getElementById('fb-explanation');
+      expEl.parentNode.insertBefore(banner, expEl);
+    }
+
+    // Typewriter for trace puzzle explanations
+    if (PUZZLE_TYPE === 'trace') {
+      typewrite(document.getElementById('fb-explanation'), data.explanation);
+    } else {
+      document.getElementById('fb-explanation').textContent = data.explanation;
+    }
   } else {
     document.getElementById('fb-answer').textContent = 'Answer: ' + data.correct_answer;
+    document.getElementById('fb-explanation').textContent = data.explanation;
     // Animate heart breaking
     const dots = document.querySelectorAll('.life-dot');
     const livesLeft = data.lives;
@@ -190,9 +252,9 @@ function showFeedback(data, timeout) {
         dots[breakIdx].textContent = '♡';
       }, 400);
     }
+    // SFX
+    if (typeof SFX !== 'undefined') SFX.wrong();
   }
-
-  document.getElementById('fb-explanation').textContent = data.explanation;
 
   if (data.game_over) {
     document.getElementById('fb-actions').innerHTML = `
@@ -216,7 +278,10 @@ function showFeedback(data, timeout) {
   }
   if (data.rank_up) {
     const delay = (data.new_achievements ? data.new_achievements.length : 0) * 700;
-    setTimeout(() => showRankUp(data.rank_up.old, data.rank_up.new), delay);
+    setTimeout(() => {
+      showRankUp(data.rank_up.old, data.rank_up.new);
+      if (typeof SFX !== 'undefined') SFX.rankUp();
+    }, delay);
   }
 }
 
