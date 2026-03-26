@@ -263,6 +263,8 @@ function showFeedback(data, timeout) {
         <p class="go-stats">Score: <strong>${data.final_score}</strong> &nbsp;|&nbsp; Puzzles: ${data.final_puzzles} &nbsp;|&nbsp; Accuracy: ${data.final_accuracy}%</p>
         <a class="continue-btn" href="/play?lang=${LANG}">Play again</a>
         <a class="scores-link" href="/scores">Scoreboard</a>
+        <button class="btn-share" onclick="shareChallenge({{ puzzle.id }})">⇧ Challenge a friend</button>
+        <span class="share-url" id="share-url"></span>
       </div>
     `;
   }
@@ -297,5 +299,16 @@ function showFeedback(data, timeout) {
 document.getElementById('answer-input').addEventListener('keydown', (e) => {
   if (e.key === 'Enter') submitAnswer();
 });
+
+function shareChallenge(id) {
+  fetch('/share/' + id, {method: 'POST'})
+    .then(r => r.json())
+    .then(d => {
+      const url = location.origin + d.url;
+      navigator.clipboard.writeText(url).catch(() => {});
+      const el = document.getElementById('share-url');
+      if (el) { el.textContent = url + ' (copied)'; el.style.display = 'block'; }
+    });
+}
 </script>
 {% endblock %}

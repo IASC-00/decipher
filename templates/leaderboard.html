@@ -25,7 +25,7 @@
           {% if e.position == 1 %}👑{% elif e.position == 2 %}②{% elif e.position == 3 %}③{% else %}{{ e.position }}{% endif %}
         </td>
         <td class="lb-username">{{ e.username }}{% if e.username == current_username %} <span class="lb-you">you</span>{% endif %}</td>
-        <td><span class="rank-badge rank-badge-{{ e.rank_name | lower }}">{{ e.rank_name }}</span></td>
+        <td><span class="rank-icon-badge rank-{{ e.rank_name | lower }}">{{ e.rank_icon }}</span> <span class="rank-badge rank-badge-{{ e.rank_name | lower }}">{{ e.rank_name }}</span></td>
         <td class="score-val">{{ e.total_xp }}</td>
         <td class="dim">{{ e.games_played }}</td>
         <td class="dim">{{ e.best_score }}</td>

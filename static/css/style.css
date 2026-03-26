@@ -1332,3 +1332,100 @@ a:hover { text-shadow: 0 0 8px var(--green); }
 }
 .grade-tab:hover { border-color: #39ff14; color: var(--fg); }
 .grade-tab.active { border-color: #39ff14; color: #39ff14; background: rgba(57,255,20,0.08); }
+
+/* ── Round 3: ASCII Hero ─────────────────────────────────────────────────── */
+.ascii-hero {
+  font-family: monospace;
+  font-size: clamp(0.26rem, 1.05vw, 0.58rem);
+  line-height: 1.2;
+  color: #39ff14;
+  text-shadow: 0 0 6px #39ff1455;
+  white-space: pre;
+  overflow-x: auto;
+  margin: 0 0 12px 0;
+  opacity: 0.82;
+  display: block;
+}
+
+/* ── Round 3: Rank Icon Badge ────────────────────────────────────────────── */
+.rank-icon-badge {
+  font-size: 0.95rem;
+  margin-left: 4px;
+  opacity: 0.9;
+}
+.rank-icon-badge.rank-ghost      { color: #39ff14; text-shadow: 0 0 8px #39ff1488; }
+.rank-icon-badge.rank-operative  { color: #f7c948; }
+.rank-icon-badge.rank-specialist { color: #4a9eff; }
+.rank-icon-badge.rank-analyst    { color: #c084fc; }
+.rank-icon-badge.rank-civilian   { color: #666; }
+
+/* ── Round 3: Share / Challenge ─────────────────────────────────────────── */
+.btn-share {
+  background: transparent;
+  border: 1px solid #39ff14;
+  color: #39ff14;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.82rem;
+  padding: 6px 14px;
+  cursor: pointer;
+  margin-top: 10px;
+  border-radius: 3px;
+  transition: background 0.15s;
+}
+.btn-share:hover { background: rgba(57,255,20,0.1); }
+.share-url {
+  display: none;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.72rem;
+  color: #888;
+  margin-top: 6px;
+  word-break: break-all;
+}
+
+/* ── Round 3: Duel Card Grid ─────────────────────────────────────────────── */
+.card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  gap: 10px;
+  margin: 16px 0;
+}
+.duel-card {
+  border: 2px solid #2a3a2a;
+  border-radius: 8px;
+  padding: 12px 10px 10px;
+  background: #0d120d;
+  cursor: pointer;
+  transition: transform 0.15s, border-color 0.15s, box-shadow 0.15s;
+  text-align: center;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+.duel-card:hover,
+button.duel-card:hover { transform: translateY(-3px); box-shadow: 0 4px 16px #00000088; }
+.duel-card.rarity-common    { border-color: #3a4a3a; }
+.duel-card.rarity-uncommon  { border-color: #2a4a7a; box-shadow: 0 0 4px #4a9eff22; }
+.duel-card.rarity-rare      { border-color: #5a3a7a; box-shadow: 0 0 6px #c084fc33; }
+.duel-card.rarity-legendary { border-color: #7a6010; box-shadow: 0 0 10px #f7c94844; }
+.duel-card-rarity-pip {
+  position: absolute;
+  top: 5px; right: 7px;
+  font-size: 0.55rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  opacity: 0.7;
+}
+.rarity-common    .duel-card-rarity-pip { color: #666; }
+.rarity-uncommon  .duel-card-rarity-pip { color: #4a9eff; }
+.rarity-rare      .duel-card-rarity-pip { color: #c084fc; }
+.rarity-legendary .duel-card-rarity-pip { color: #f7c948; }
+.duel-card-icon  { font-size: 1.5rem; margin-bottom: 4px; }
+.duel-card-name  { font-size: 0.75rem; font-weight: 600; color: #d0d0d0; }
+.duel-card-type  { font-size: 0.62rem; color: #888; text-transform: uppercase; letter-spacing: 0.05em; }
+.duel-card-power { font-size: 0.7rem; color: #39ff14; margin-top: 4px; }
+.duel-card-hint  { font-size: 0.6rem; color: #555; margin-top: 4px; }
+button.duel-card { all: unset; border: 2px solid #3a4a3a; border-radius: 8px; padding: 12px 10px 10px;
+  background: #0d120d; cursor: pointer; transition: transform 0.15s, border-color 0.15s, box-shadow 0.15s;
+  text-align: center; position: relative; display: flex; flex-direction: column; align-items: center; gap: 3px; width: 100%; box-sizing: border-box; }

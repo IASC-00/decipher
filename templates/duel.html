@@ -9,14 +9,14 @@
   <h2 class="page-title">Code Duel</h2>
   <p class="duel-intro">Solve code puzzles to activate your cards. Deal damage, raise shields, drain HP from your opponent.</p>
 
-  <div class="duel-card-preview">
+  <div class="card-grid">
     {% for card in all_cards[:4] %}
-    <div class="card card-{{ card.type }} card-rarity-{{ card.rarity }}">
-      <div class="card-rarity-badge">{{ card.rarity }}</div>
-      <div class="card-type-icon">{% if card.type == 'attack' %}⚔{% elif card.type == 'shield' %}🛡{% elif card.type == 'heal' %}♥{% else %}⚡{% endif %}</div>
-      <div class="card-name">{{ card.name }}</div>
-      <div class="card-flavor">{{ card.flavor }}</div>
-      <div class="card-effect">{{ card.description }}</div>
+    <div class="duel-card rarity-{{ card.rarity }}">
+      <span class="duel-card-rarity-pip">{{ card.rarity }}</span>
+      <span class="duel-card-icon">{% if card.type == 'attack' %}⚔{% elif card.type == 'shield' %}🛡{% elif card.type == 'heal' %}♥{% else %}⚡{% endif %}</span>
+      <div class="duel-card-name">{{ card.name }}</div>
+      <div class="duel-card-type">{{ card.type }}</div>
+      <div class="duel-card-power">PWR {{ card.effect_value }}</div>
     </div>
     {% endfor %}
   </div>
@@ -65,19 +65,19 @@
 
   <!-- Player hand -->
   <p class="hand-label">// your hand — select a card to play</p>
-  <div class="duel-hand" id="duel-hand">
+  <div class="card-grid" id="duel-hand">
     {% for card_id in duel.player_hand %}
       {% set card = all_cards | selectattr('id', 'equalto', card_id) | first %}
       {% if card %}
       <form method="POST" action="/duel/play" class="card-form">
         <input type="hidden" name="card_id" value="{{ card.id }}">
-        <button type="submit" class="card card-{{ card.type }} card-rarity-{{ card.rarity }} card-playable">
-          <div class="card-rarity-badge">{{ card.rarity }}</div>
-          <div class="card-type-icon">{% if card.type == 'attack' %}⚔{% elif card.type == 'shield' %}🛡{% elif card.type == 'heal' %}♥{% else %}⚡{% endif %}</div>
-          <div class="card-name">{{ card.name }}</div>
-          <div class="card-flavor">{{ card.flavor }}</div>
-          <div class="card-effect">{{ card.description }}</div>
-          <div class="card-solve-hint">solve to activate</div>
+        <button type="submit" class="duel-card rarity-{{ card.rarity }} card-playable">
+          <span class="duel-card-rarity-pip">{{ card.rarity }}</span>
+          <span class="duel-card-icon">{% if card.type == 'attack' %}⚔{% elif card.type == 'shield' %}🛡{% elif card.type == 'heal' %}♥{% else %}⚡{% endif %}</span>
+          <div class="duel-card-name">{{ card.name }}</div>
+          <div class="duel-card-type">{{ card.type }}</div>
+          <div class="duel-card-power">PWR {{ card.effect_value }}</div>
+          <div class="duel-card-hint">tap to play</div>
         </button>
       </form>
       {% endif %}

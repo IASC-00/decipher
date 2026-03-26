@@ -6,6 +6,7 @@ import math
 import os
 import random
 import re
+import secrets
 import sqlite3
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -91,6 +92,18 @@ RANKS = [
     (1000, "Operative"),
     (2500, "Ghost"),
 ]
+
+RANK_ICONS = {
+    "Civilian": "○",
+    "Analyst": "◈",
+    "Specialist": "◆",
+    "Operative": "★",
+    "Ghost": "⬡",
+}
+
+
+def get_rank_icon(rank_name: str) -> str:
+    return RANK_ICONS.get(rank_name, "○")
 
 
 # ── DB helpers ────────────────────────────────────────────────────────────────
@@ -764,6 +777,22 @@ def ensure_db():
     # Migrate: add grade_band column to puzzles if missing
     _ddl(conn, "ALTER TABLE puzzles ADD COLUMN grade_band TEXT DEFAULT 'high'")
 
+    # Migrate: add grade_band column to high_scores if missing
+    _ddl(conn, "ALTER TABLE high_scores ADD COLUMN grade_band TEXT DEFAULT 'all'")
+
+    _ddl(
+        conn,
+        """
+        CREATE TABLE IF NOT EXISTS challenge_links (
+            token TEXT PRIMARY KEY,
+            puzzle_id INTEGER NOT NULL,
+            created_by INTEGER,
+            created_at TEXT DEFAULT (datetime('now')),
+            uses INTEGER DEFAULT 0
+        )
+    """,
+    )
+
     seed_cards(conn)
 
 
@@ -821,7 +850,7 @@ def update_game_session(conn, session_id, score_delta, correct_delta):
     conn.commit()
 
 
-def end_game_session(conn, session_id, user_id=None):
+def end_game_session(conn, session_id, user_id=None, grade_band="all"):
     db_exec(
         conn,
         "UPDATE sessions SET ended_at=? WHERE id=?",
@@ -835,13 +864,14 @@ def end_game_session(conn, session_id, user_id=None):
     # Save to high scores
     db_exec(
         conn,
-        "INSERT INTO high_scores (score, puzzles_done, accuracy, achieved_at, user_id) VALUES (?,?,?,?,?)",
+        "INSERT INTO high_scores (score, puzzles_done, accuracy, achieved_at, user_id, grade_band) VALUES (?,?,?,?,?,?)",
         (
             row["score"],
             row["puzzles_done"],
             accuracy,
             datetime.now().isoformat(),
             user_id,
+            grade_band,
         ),
     )
     conn.commit()
@@ -1252,6 +1282,7 @@ def index():
             "username": current_user["username"],
             "total_xp": total_xp,
             "rank": rank_name,
+            "rank_icon": get_rank_icon(rank_name),
             "rank_pct": rank_pct,
             "streak": current_streak,
         }
@@ -1392,13 +1423,21 @@ def puzzle():
     conn = get_db()
     game = get_game_session(conn, sid)
     grade = session.get("grade", "all")
-    p = pick_puzzle(conn, sid, lang, grade)
+    # If arriving via challenge link, serve that specific puzzle first
+    challenge_id = session.pop("challenge_puzzle_id", None)
+    if challenge_id:
+        p = db_exec(
+            conn, "SELECT * FROM puzzles WHERE id=?", (challenge_id,)
+        ).fetchone()
+    else:
+        p = pick_puzzle(conn, sid, lang, grade)
 
     if not p:
         # No more puzzles — game over (won)
         user = get_current_user(conn)
         user_id = user["id"] if user else None
-        row, accuracy = end_game_session(conn, sid, user_id=user_id)
+        last_puzzle_id = session.get("last_puzzle_id")
+        row, accuracy = end_game_session(conn, sid, user_id=user_id, grade_band=grade)
         session.pop("game_id", None)
         session["combo"] = 0  # reset combo on completion
         return render_template(
@@ -1408,8 +1447,10 @@ def puzzle():
             puzzles_done=row["puzzles_done"],
             correct=row["correct"],
             accuracy=accuracy,
+            puzzle_id=last_puzzle_id,
         )
 
+    session["last_puzzle_id"] = p["id"] if isinstance(p, dict) else p[0]
     display_lives = min(lives, LIVES_PER_SESSION)  # cap display at 3 for practice
     return render_template(
         "puzzle.html",
@@ -1523,7 +1564,10 @@ def submit():
     game_over = lives <= 0
     if game_over:
         user_id = current_user["id"] if current_user else None
-        row, accuracy = end_game_session(conn, sid, user_id=user_id)
+        grade_band = session.get("grade", "all")
+        row, accuracy = end_game_session(
+            conn, sid, user_id=user_id, grade_band=grade_band
+        )
         sess_achievements = check_session_achievements(
             conn, sid, row, accuracy, user_id=user_id
         )
@@ -1576,11 +1620,25 @@ def submit():
 def scores():
     ensure_db()
     conn = get_db()
-    all_scores = get_high_scores(conn, 20)
+    grade = request.args.get("grade", "all")
     current_user = get_current_user(conn)
     current_user_id = current_user["id"] if current_user else None
+    if grade and grade != "all":
+        all_scores = db_exec(
+            conn,
+            """SELECT h.*, u.username FROM high_scores h
+               LEFT JOIN users u ON h.user_id = u.id
+               WHERE h.grade_band=?
+               ORDER BY h.score DESC LIMIT 20""",
+            (grade,),
+        ).fetchall()
+    else:
+        all_scores = get_high_scores(conn, 20)
     return render_template(
-        "scores.html", scores=all_scores, current_user_id=current_user_id
+        "scores.html",
+        scores=all_scores,
+        current_user_id=current_user_id,
+        selected_grade=grade,
     )
 
 
@@ -1609,6 +1667,7 @@ def leaderboard():
                 "username": r["username"],
                 "total_xp": r["total_xp"],
                 "rank_name": rank_name,
+                "rank_icon": get_rank_icon(rank_name),
                 "games_played": r["games_played"],
                 "best_score": r["best_score"] or 0,
             }
@@ -1976,6 +2035,49 @@ def privacy():
 @app.route("/terms")
 def terms():
     return render_template("terms.html")
+
+
+@app.route("/share/<int:puzzle_id>", methods=["POST"])
+def create_challenge(puzzle_id):
+    ensure_db()
+    conn = get_db()
+    # Verify puzzle exists
+    p = db_exec(conn, "SELECT id FROM puzzles WHERE id=?", (puzzle_id,)).fetchone()
+    if not p:
+        return jsonify({"error": "not found"}), 404
+    token = secrets.token_urlsafe(8)
+    user = get_current_user(conn)
+    db_exec(
+        conn,
+        "INSERT INTO challenge_links (token, puzzle_id, created_by) VALUES (?,?,?)",
+        (token, puzzle_id, user["id"] if user else None),
+    )
+    conn.commit()
+    return jsonify({"url": f"/challenge/{token}"})
+
+
+@app.route("/challenge/<token>")
+def play_challenge(token):
+    ensure_db()
+    conn = get_db()
+    row = db_exec(
+        conn, "SELECT puzzle_id FROM challenge_links WHERE token=?", (token,)
+    ).fetchone()
+    if not row:
+        return redirect(url_for("index"))
+    puzzle_id = row["puzzle_id"] if isinstance(row, dict) else row[0]
+    db_exec(conn, "UPDATE challenge_links SET uses = uses + 1 WHERE token=?", (token,))
+    conn.commit()
+    # Start a practice session on this specific puzzle
+    user = get_current_user(conn)
+    sid = new_game_session(conn, user_id=user["id"] if user else None)
+    session["game_id"] = sid
+    session["lives"] = 999
+    session["lang"] = "all"
+    session["grade"] = "all"
+    session["practice"] = True
+    session["challenge_puzzle_id"] = puzzle_id
+    return redirect(url_for("puzzle"))
 
 
 with app.app_context():

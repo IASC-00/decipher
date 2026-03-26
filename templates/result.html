@@ -34,7 +34,25 @@
     <a href="/play?lang=all" class="continue-btn">Play again</a>
     <a href="/scores" class="scores-link">Scoreboard</a>
     <a href="/" class="scores-link">Home</a>
+    {% if puzzle_id %}
+    <button class="btn-share" onclick="shareChallenge({{ puzzle_id }})">⇧ Challenge a friend</button>
+    <span class="share-url" id="share-url"></span>
+    {% endif %}
   </div>
+
+  <script>
+  function shareChallenge(id) {
+    fetch('/share/' + id, {method: 'POST'})
+      .then(r => r.json())
+      .then(d => {
+        const url = location.origin + d.url;
+        navigator.clipboard.writeText(url).catch(() => {});
+        const el = document.getElementById('share-url');
+        el.textContent = url + ' (copied)';
+        el.style.display = 'block';
+      });
+  }
+  </script>
 
 </div>
 {% endblock %}
