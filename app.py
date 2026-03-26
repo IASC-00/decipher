@@ -856,7 +856,7 @@ def _patch_puzzles(conn):
         )
         row = cur.fetchone()
         elem_count = row[0] if row else 0
-        if elem_count < 26:
+        if elem_count < 44:
             from seed import PUZZLES as _SEED_PUZZLES
 
             inserted = 0
