@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+{% block title %}Decipher — Classroom{% endblock %}
+
+{% block content %}
+<div class="classroom-wrap">
+
+{% if cls %}
+  {# ── Class view ── #}
+  <div class="cls-header">
+    <div>
+      <p class="section-label">// classroom</p>
+      <h2 class="page-title">{{ cls.name }}</h2>
+    </div>
+    <div class="cls-code-box">
+      <span class="cls-code-label">join code</span>
+      <span class="cls-code">{{ cls.code }}</span>
+    </div>
+  </div>
+
+  {% if is_teacher %}
+  <div class="cls-teacher-badge">&#x25CF; you are the teacher</div>
+  {% endif %}
+
+  {% if lb %}
+  <table class="scores-table lb-table full">
+    <thead>
+      <tr>
+        <th>#</th>
+        <th>callsign</th>
+        <th>rank</th>
+        <th>xp</th>
+        <th>games</th>
+        <th>best score</th>
+        <th>streak</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for e in lb %}
+      <tr class="{% if e.position == 1 %}lb-gold{% elif e.position == 2 %}lb-silver{% elif e.position == 3 %}lb-bronze{% endif %}{% if e.is_me %} lb-me{% endif %}">
+        <td class="rank">
+          {% if e.position == 1 %}👑{% elif e.position == 2 %}②{% elif e.position == 3 %}③{% else %}{{ e.position }}{% endif %}
+        </td>
+        <td class="lb-username">{{ e.username }}{% if e.is_me %} <span class="lb-you">you</span>{% endif %}</td>
+        <td><span class="rank-icon-badge rank-{{ e.rank_name | lower }}">{{ e.rank_icon }}</span> <span class="rank-badge rank-badge-{{ e.rank_name | lower }}">{{ e.rank_name }}</span></td>
+        <td class="score-val">{{ e.total_xp }}</td>
+        <td class="dim">{{ e.games_played }}</td>
+        <td class="dim">{{ e.best_score }}</td>
+        <td class="dim">{% if e.streak > 1 %}🔥 {{ e.streak }}d{% else %}—{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <div class="empty-state">
+    <p class="boot-line dim">// no members yet</p>
+    <p class="boot-line dim">Share the join code: <strong class="cls-code-inline">{{ cls.code }}</strong></p>
+  </div>
+  {% endif %}
+
+  <div class="cls-actions">
+    <a href="/play?lang=all" class="continue-btn">Play now →</a>
+    <a href="/classroom" class="back-btn" style="margin-top:0">← All classes</a>
+  </div>
+
+{% else %}
+  {# ── Lobby: list + create + join ── #}
+  <p class="section-label">// classroom mode</p>
+  <h2 class="page-title">Classroom</h2>
+  <p class="cls-intro">Teachers create a class and share a join code. Students join and compete on a private leaderboard.</p>
+
+  {% if error %}
+  <p class="error-msg">{{ error }}</p>
+  {% endif %}
+
+  <div class="cls-forms">
+    <div class="cls-form-card">
+      <p class="cls-form-title">Create a class</p>
+      <form method="POST" action="/classroom">
+        <input type="hidden" name="action" value="create">
+        <input class="answer-input cls-input" type="text" name="class_name"
+               placeholder="Class name (e.g. Period 3 Python)" maxlength="60" required>
+        <button class="tut-next-btn" type="submit">Create →</button>
+      </form>
+    </div>
+    <div class="cls-form-card">
+      <p class="cls-form-title">Join a class</p>
+      <form method="POST" action="/classroom">
+        <input type="hidden" name="action" value="join">
+        <input class="answer-input cls-input" type="text" name="code"
+               placeholder="6-character class code" maxlength="8" style="text-transform:uppercase" required>
+        <button class="tut-next-btn" type="submit">Join →</button>
+      </form>
+    </div>
+  </div>
+
+  {% if my_classes %}
+  <p class="section-label" style="margin-top:32px">// your classes</p>
+  <div class="cls-list">
+    {% for c in my_classes %}
+    <a href="/classroom/{{ c.code }}" class="cls-list-item">
+      <span class="cls-list-name">{{ c.name }}</span>
+      <span class="cls-list-meta">{{ c.member_count }} member{% if c.member_count != 1 %}s{% endif %}</span>
+      <span class="cls-list-code">{{ c.code }}</span>
+    </a>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p class="empty-state" style="margin-top:24px">// no classes yet — create or join one above.</p>
+  {% endif %}
+
+{% endif %}
+
+</div>
+{% endblock %}

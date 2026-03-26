@@ -793,6 +793,31 @@ def ensure_db():
     """,
     )
 
+    _ddl(
+        conn,
+        """
+        CREATE TABLE IF NOT EXISTS classes (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            code TEXT UNIQUE NOT NULL,
+            teacher_id INTEGER NOT NULL REFERENCES users(id),
+            name TEXT NOT NULL,
+            created_at TEXT DEFAULT (datetime('now'))
+        )
+    """,
+    )
+
+    _ddl(
+        conn,
+        """
+        CREATE TABLE IF NOT EXISTS class_members (
+            class_id INTEGER NOT NULL REFERENCES classes(id),
+            user_id INTEGER NOT NULL REFERENCES users(id),
+            joined_at TEXT DEFAULT (datetime('now')),
+            PRIMARY KEY (class_id, user_id)
+        )
+    """,
+    )
+
     seed_cards(conn)
     _patch_puzzles(conn)
 
@@ -2114,6 +2139,198 @@ def tutorial():
 def tutorial_complete():
     session["tutorial_done"] = True
     return jsonify({"ok": True})
+
+
+# ── Classroom ──────────────────────────────────────────────────────────────────
+
+
+@app.route("/classroom", methods=["GET", "POST"])
+def classroom():
+    ensure_db()
+    conn = get_db()
+    current_user = get_current_user(conn)
+    if not current_user:
+        return redirect(url_for("login"))
+
+    error = None
+    if request.method == "POST":
+        action = request.form.get("action")
+        if action == "create":
+            name = request.form.get("class_name", "").strip()
+            if not name:
+                error = "Class name required."
+            else:
+                code = secrets.token_urlsafe(4).upper()[:6]
+                try:
+                    db_exec(
+                        conn,
+                        "INSERT INTO classes (code, teacher_id, name) VALUES (?,?,?)",
+                        (code, current_user["id"], name),
+                    )
+                    # Auto-join teacher as member
+                    class_id = _scalar(
+                        db_exec(
+                            conn, "SELECT id FROM classes WHERE code=?", (code,)
+                        ).fetchone(),
+                        "id",
+                    )
+                    db_exec(
+                        conn,
+                        "INSERT OR IGNORE INTO class_members (class_id, user_id) VALUES (?,?)",
+                        (class_id, current_user["id"]),
+                    )
+                    conn.commit()
+                    return redirect(url_for("classroom_view", code=code))
+                except Exception:
+                    error = "Could not create class — try again."
+        elif action == "join":
+            code = request.form.get("code", "").strip().upper()
+            row = db_exec(
+                conn, "SELECT id FROM classes WHERE code=?", (code,)
+            ).fetchone()
+            if not row:
+                error = "Class code not found."
+            else:
+                class_id = row["id"] if isinstance(row, dict) else row[0]
+                db_exec(
+                    conn,
+                    "INSERT OR IGNORE INTO class_members (class_id, user_id) VALUES (?,?)",
+                    (class_id, current_user["id"]),
+                )
+                conn.commit()
+                return redirect(url_for("classroom_view", code=code))
+
+    # Classes the user teaches or belongs to
+    my_classes = db_exec(
+        conn,
+        """SELECT c.id, c.code, c.name, c.teacher_id,
+                  (SELECT COUNT(*) FROM class_members WHERE class_id=c.id) as member_count
+           FROM classes c
+           JOIN class_members cm ON cm.class_id = c.id
+           WHERE cm.user_id = ?
+           ORDER BY c.created_at DESC""",
+        (current_user["id"],),
+    ).fetchall()
+
+    return render_template(
+        "classroom.html",
+        current_user=current_user,
+        my_classes=[dict(r) for r in my_classes],
+        error=error,
+    )
+
+
+@app.route("/classroom/<code>")
+def classroom_view(code):
+    ensure_db()
+    conn = get_db()
+    current_user = get_current_user(conn)
+    if not current_user:
+        return redirect(url_for("login"))
+
+    cls = db_exec(
+        conn, "SELECT * FROM classes WHERE code=?", (code.upper(),)
+    ).fetchone()
+    if not cls:
+        return redirect(url_for("classroom"))
+
+    cls = dict(cls)
+    is_teacher = cls["teacher_id"] == current_user["id"]
+
+    # Class leaderboard: members ranked by total_xp
+    members = db_exec(
+        conn,
+        """SELECT u.username, u.total_xp,
+                  COUNT(DISTINCT h.id) as games_played,
+                  MAX(h.score) as best_score,
+                  COALESCE(s.current_streak, 0) as streak
+           FROM class_members cm
+           JOIN users u ON u.id = cm.user_id
+           LEFT JOIN high_scores h ON h.user_id = u.id
+           LEFT JOIN streaks s ON s.user_id = u.id
+           WHERE cm.class_id = ?
+           GROUP BY u.id, u.username, u.total_xp
+           ORDER BY u.total_xp DESC""",
+        (cls["id"],),
+    ).fetchall()
+
+    lb = []
+    for i, r in enumerate(members):
+        rank_name, _, _ = get_rank(r["total_xp"])
+        lb.append(
+            {
+                "position": i + 1,
+                "username": r["username"],
+                "total_xp": r["total_xp"],
+                "rank_name": rank_name,
+                "rank_icon": get_rank_icon(rank_name),
+                "games_played": r["games_played"],
+                "best_score": r["best_score"] or 0,
+                "streak": r["streak"],
+                "is_me": r["username"] == current_user["username"],
+            }
+        )
+
+    return render_template(
+        "classroom.html",
+        current_user=current_user,
+        cls=cls,
+        lb=lb,
+        is_teacher=is_teacher,
+        my_classes=None,
+        error=None,
+    )
+
+
+# ── Tournament ─────────────────────────────────────────────────────────────────
+
+
+@app.route("/tournament")
+def tournament():
+    ensure_db()
+    conn = get_db()
+    current_user = get_current_user(conn)
+
+    # Week starts on Monday — find last Monday
+    today = datetime.now().date()
+    week_start = today - timedelta(days=today.weekday())
+    week_start_str = week_start.isoformat()
+
+    rows = db_exec(
+        conn,
+        """SELECT h.score, h.puzzles_done, h.accuracy, h.achieved_at,
+                  u.username, u.total_xp
+           FROM high_scores h
+           LEFT JOIN users u ON h.user_id = u.id
+           WHERE date(h.achieved_at) >= ?
+           ORDER BY h.score DESC
+           LIMIT 50""",
+        (week_start_str,),
+    ).fetchall()
+
+    entries = []
+    for i, r in enumerate(rows):
+        entries.append(
+            {
+                "position": i + 1,
+                "username": r["username"] or "anon",
+                "score": r["score"],
+                "puzzles_done": r["puzzles_done"],
+                "accuracy": r["accuracy"],
+                "achieved_at": r["achieved_at"][:10] if r["achieved_at"] else "",
+                "is_me": current_user and r["username"] == current_user["username"],
+            }
+        )
+
+    days_left = 7 - today.weekday()
+
+    return render_template(
+        "tournament.html",
+        entries=entries,
+        current_user=current_user,
+        week_start=week_start_str,
+        days_left=days_left,
+    )
 
 
 with app.app_context():

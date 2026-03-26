@@ -1562,3 +1562,36 @@ button.duel-card { all: unset; border: 2px solid #3a4a3a; border-radius: 8px; pa
   .tut-types-grid { grid-template-columns: 1fr; }
   .tut-complete-actions { flex-direction: column; align-items: center; }
 }
+
+/* ── Classroom ───────────────────────────────────────────────────────────── */
+.classroom-wrap { max-width: 760px; margin: 0 auto; padding: 24px 16px 48px; }
+.cls-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 8px; flex-wrap: wrap; gap: 12px; }
+.cls-code-box { background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 10px 16px; text-align: center; }
+.cls-code-label { display: block; font-family: 'JetBrains Mono', monospace; font-size: 0.62rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.1em; margin-bottom: 4px; }
+.cls-code { font-family: 'JetBrains Mono', monospace; font-size: 1.4rem; font-weight: 700; color: #39ff14; letter-spacing: 0.15em; text-shadow: 0 0 10px #39ff1455; }
+.cls-code-inline { font-family: 'JetBrains Mono', monospace; color: #39ff14; }
+.cls-teacher-badge { font-family: 'JetBrains Mono', monospace; font-size: 0.72rem; color: #f7c948; margin-bottom: 16px; }
+.cls-intro { font-size: 0.88rem; color: var(--muted); margin-bottom: 24px; line-height: 1.6; max-width: 520px; }
+.cls-actions { display: flex; gap: 14px; align-items: center; margin-top: 24px; flex-wrap: wrap; }
+
+.cls-forms { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 8px; }
+.cls-form-card { background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 18px 16px; }
+.cls-form-title { font-family: 'JetBrains Mono', monospace; font-size: 0.75rem; color: #39ff14; text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 12px; }
+.cls-input { width: 100%; box-sizing: border-box; margin-bottom: 10px; }
+
+.cls-list { display: flex; flex-direction: column; gap: 8px; }
+.cls-list-item { display: flex; align-items: center; gap: 12px; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 12px 16px; transition: border-color 0.15s; }
+.cls-list-item:hover { border-color: #39ff14; }
+.cls-list-name { font-weight: 600; color: var(--text); flex: 1; }
+.cls-list-meta { font-size: 0.78rem; color: var(--muted); }
+.cls-list-code { font-family: 'JetBrains Mono', monospace; font-size: 0.78rem; color: #39ff14; letter-spacing: 0.1em; }
+
+/* ── Tournament ──────────────────────────────────────────────────────────── */
+.tournament-meta { display: flex; gap: 16px; align-items: center; margin-bottom: 12px; flex-wrap: wrap; }
+.t-week-label { font-family: 'JetBrains Mono', monospace; font-size: 0.78rem; color: var(--muted); }
+.t-days-left { font-family: 'JetBrains Mono', monospace; font-size: 0.78rem; color: #f7c948; background: rgba(247,201,72,0.08); border: 1px solid rgba(247,201,72,0.25); padding: 2px 8px; border-radius: 3px; }
+
+@media (max-width: 500px) {
+  .cls-forms { grid-template-columns: 1fr; }
+  .cls-header { flex-direction: column; }
+}

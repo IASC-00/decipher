@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block title %}Decipher — Weekly Tournament{% endblock %}
+
+{% block content %}
+<div class="lb-wrap">
+  <p class="section-label">// weekly tournament</p>
+  <h2 class="page-title">Weekly Tournament</h2>
+
+  <div class="tournament-meta">
+    <span class="t-week-label">week of {{ week_start }}</span>
+    <span class="t-days-left">{{ days_left }} day{% if days_left != 1 %}s{% endif %} remaining</span>
+  </div>
+
+  <p class="cls-intro">Top scores from this week. Resets every Monday. Ranked games only.</p>
+
+  {% if entries %}
+  <table class="scores-table lb-table full">
+    <thead>
+      <tr>
+        <th>#</th>
+        <th>player</th>
+        <th>score</th>
+        <th>puzzles</th>
+        <th>accuracy</th>
+        <th>date</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for e in entries %}
+      <tr class="{% if e.position == 1 %}lb-gold{% elif e.position == 2 %}lb-silver{% elif e.position == 3 %}lb-bronze{% endif %}{% if e.is_me %} lb-me{% endif %}">
+        <td class="rank">
+          {% if e.position == 1 %}👑{% elif e.position == 2 %}②{% elif e.position == 3 %}③{% else %}{{ e.position }}{% endif %}
+        </td>
+        <td class="lb-username">
+          {{ e.username }}{% if e.is_me %} <span class="lb-you">you</span>{% endif %}
+        </td>
+        <td class="score-val">{{ e.score }}</td>
+        <td class="dim">{{ e.puzzles_done }}</td>
+        <td class="dim">{{ e.accuracy }}%</td>
+        <td class="dim">{{ e.achieved_at }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <div class="empty-state">
+    <p class="boot-line dim">// no scores this week yet</p>
+    <p class="boot-line dim">Be the first on the board.</p>
+  </div>
+  {% endif %}
+
+  <div class="scores-nav" style="margin-top:20px">
+    <a href="/play?lang=all" class="continue-btn">Play now →</a>
+    <a href="/leaderboard" class="back-btn">all-time ranking →</a>
+    <a href="/" class="back-btn">← home</a>
+  </div>
+</div>
+{% endblock %}
