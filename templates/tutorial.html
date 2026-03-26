@@ -16,6 +16,7 @@
     <div class="tut-step-pip" id="pip-1"></div>
     <div class="tut-step-pip" id="pip-2"></div>
     <div class="tut-step-pip" id="pip-3"></div>
+    <div class="tut-step-pip" id="pip-4"></div>
   </div>
 
   <!-- Steps container -->
@@ -159,6 +160,42 @@ print(biggest)  # prints 5</code></pre>
       </div>
     </div>
 
+    <!-- ── Step 4: Bug ───────────────────────────────────────────────────── -->
+    <div class="tut-step" id="step-4">
+      <div class="tut-guide">
+        <span class="guide-tag">type: bug</span>
+        <p class="guide-text">
+          Bug puzzles show you code that doesn't work as intended.
+          Your job is to <strong>trace what it actually does</strong> — not what it should do.
+          Follow every line exactly as written, even if it looks wrong.
+        </p>
+        <p class="guide-text dim">
+          Tip: run the broken code in your head step by step. Bugs often produce an output —
+          just not the intended one.
+        </p>
+      </div>
+      <div class="tut-puzzle-box">
+        <div class="tut-puzzle-meta">
+          <span class="pill pill-lang pill-python">python</span>
+          <span class="pill pill-type">bug</span>
+        </div>
+        <p class="tut-puzzle-q">This code has a bug. What does it actually print?</p>
+        <pre class="code-block"><code class="language-python">numbers = [1, 2, 3, 4, 5]
+total = 0
+for n in numbers:
+    total = n    # bug: should be total += n
+print(total)</code></pre>
+        <div class="tut-answer-row">
+          <span class="prompt-prefix">→ </span>
+          <input type="text" class="answer-input" id="ans-4" placeholder="type your answer..."
+            autocomplete="off" autocorrect="off" spellcheck="false"
+            onkeydown="if(event.key==='Enter') checkAnswer(4)">
+          <button class="submit-btn" onclick="checkAnswer(4)">enter</button>
+        </div>
+        <div class="tut-feedback" id="fb-4"></div>
+      </div>
+    </div>
+
     <!-- ── Complete ───────────────────────────────────────────────────────── -->
     <div class="tut-step" id="step-complete">
       <div class="tut-complete">
@@ -179,9 +216,9 @@ print(biggest)  # prints 5</code></pre>
           </ul>
         </div>
         <div class="tut-complete-actions">
-          <a href="/play?lang=all&practice=1" class="continue-btn">Practice round →</a>
-          <a href="/play?lang=all" class="tut-ranked-btn">Ranked mode →</a>
-          <a href="/" class="scores-link">Back to home</a>
+          <a href="/play?lang=python&practice=1&grade=elementary" class="continue-btn">Start easy →</a>
+          <a href="/play?lang=all&practice=1" class="tut-ranked-btn">Practice (all levels)</a>
+          <a href="/play?lang=all" class="scores-link">Ranked mode →</a>
         </div>
       </div>
     </div>
@@ -194,22 +231,25 @@ const ANSWERS = {
   1: ['6'],
   2: ['hello, world!'],
   3: ['max'],
+  4: ['5'],
 };
 
 const HINTS = {
   1: 'Hint: x = 10, y = 4. What is 10 − 4?',
   2: 'Hint: greet("World") returns "Hello, " + "World" + "!". Combine the parts.',
   3: 'Hint: the comment says the result is 5 — the highest number in the list. What Python built-in finds the largest value?',
+  4: 'Hint: trace the loop carefully. Each iteration does total = n (not total += n). What is n on the last iteration?',
 };
 
 const EXPLANATIONS = {
   1: '<code>result = x - y</code> → <code>result = 10 - 4</code> → <code>6</code>',
   2: '<code>greet("World")</code> returns <code>"Hello, World!"</code> — string concatenation joins them together.',
   3: '<code>max(nums)</code> returns the largest element. Python\'s built-ins like <code>max</code>, <code>min</code>, <code>sum</code>, and <code>len</code> are worth memorising.',
+  4: '<code>total = n</code> replaces total on every iteration — it doesn\'t add. After the last loop (n=5), total is <code>5</code>. The fix: <code>total += n</code>.',
 };
 
 let currentStep = 0;
-let attempts = {1: 0, 2: 0, 3: 0};
+let attempts = {1: 0, 2: 0, 3: 0, 4: 0};
 
 function checkAnswer(step) {
   const input = document.getElementById('ans-' + step);

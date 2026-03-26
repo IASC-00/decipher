@@ -846,6 +846,57 @@ def _patch_puzzles(conn):
         )
     conn.commit()
 
+    # Auto-insert any elementary puzzles from seed.py that aren't in the DB yet.
+    # This runs on every startup but short-circuits after the first pass (one COUNT query).
+    try:
+        ph = "%s" if USE_POSTGRES else "?"
+        cur = conn.cursor()
+        cur.execute(
+            f"SELECT COUNT(*) FROM puzzles WHERE grade_band = {ph}", ("elementary",)
+        )
+        row = cur.fetchone()
+        elem_count = row[0] if row else 0
+        if elem_count < 26:
+            from seed import PUZZLES as _SEED_PUZZLES
+
+            inserted = 0
+            for p in _SEED_PUZZLES:
+                if p.get("grade_band") != "elementary":
+                    continue
+                cur2 = conn.cursor()
+                cur2.execute(
+                    f"SELECT id FROM puzzles WHERE language = {ph} AND title = {ph} AND snippet = {ph}",
+                    (p["language"], p["title"], p["snippet"]),
+                )
+                if not cur2.fetchone():
+                    db_exec(
+                        conn,
+                        """INSERT OR IGNORE INTO puzzles
+                           (language, type, title, snippet, answer, hint, explanation,
+                            difficulty, points, grade_band)
+                           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                        (
+                            p["language"],
+                            p["type"],
+                            p["title"],
+                            p["snippet"],
+                            p["answer"],
+                            p.get("hint", ""),
+                            p["explanation"],
+                            p.get("difficulty", 1),
+                            p.get("points", 100),
+                            p["grade_band"],
+                        ),
+                    )
+                    inserted += 1
+            if inserted:
+                conn.commit()
+    except Exception:
+        try:
+            conn.rollback()
+        except Exception:
+            pass
+
 
 # ── Scoring ───────────────────────────────────────────────────────────────────
 
