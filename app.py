@@ -134,8 +134,14 @@ def close_db(error):
 def db_exec(conn, sql, params=()):
     """Run a query against SQLite or Postgres transparently."""
     if USE_POSTGRES:
+        if "INSERT OR IGNORE INTO" in sql:
+            sql = (
+                sql.replace("INSERT OR IGNORE INTO", "INSERT INTO")
+                + " ON CONFLICT DO NOTHING"
+            )
+        sql = sql.replace("?", "%s")
         cur = conn.cursor()
-        cur.execute(sql.replace("?", "%s"), params if params else None)
+        cur.execute(sql, params if params else None)
         return cur
     return conn.execute(sql, params)
 
