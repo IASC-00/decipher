@@ -2080,6 +2080,17 @@ def play_challenge(token):
     return redirect(url_for("puzzle"))
 
 
+@app.route("/tutorial")
+def tutorial():
+    return render_template("tutorial.html")
+
+
+@app.route("/tutorial/complete", methods=["POST"])
+def tutorial_complete():
+    session["tutorial_done"] = True
+    return jsonify({"ok": True})
+
+
 with app.app_context():
     ensure_db()  # run at startup so Render seeds on first boot
 

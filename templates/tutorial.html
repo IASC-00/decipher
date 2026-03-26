@@ -1,0 +1,262 @@
+{% extends "base.html" %}
+{% block title %}Decipher — Tutorial{% endblock %}
+
+{% block content %}
+<div class="tut-wrap">
+
+  <!-- Header -->
+  <div class="tut-header">
+    <span class="tut-label">// training module</span>
+    <a href="/" class="tut-skip">skip →</a>
+  </div>
+
+  <!-- Step indicator -->
+  <div class="tut-steps" id="tut-steps">
+    <div class="tut-step-pip active" id="pip-0"></div>
+    <div class="tut-step-pip" id="pip-1"></div>
+    <div class="tut-step-pip" id="pip-2"></div>
+    <div class="tut-step-pip" id="pip-3"></div>
+  </div>
+
+  <!-- Steps container -->
+  <div id="tut-container">
+
+    <!-- ── Step 0: What is Decipher ───────────────────────────────────────── -->
+    <div class="tut-step active" id="step-0">
+      <div class="tut-guide">
+        <span class="guide-tag">mission briefing</span>
+        <p class="guide-text">
+          <strong>Decipher</strong> is a code-reading game. You'll be shown a snippet of real code
+          and asked a question about it — what it outputs, what's wrong with it, or what's missing.
+        </p>
+        <p class="guide-text">
+          In ranked mode you have <strong>3 lives</strong> and a <strong>timer</strong>.
+          Answer fast and correctly to earn points and XP.
+        </p>
+        <p class="guide-text">
+          This training module walks you through the three puzzle types. No timer, no penalty.
+        </p>
+      </div>
+      <div class="tut-types-grid">
+        <div class="tut-type-card">
+          <span class="tut-type-icon">⟳</span>
+          <span class="tut-type-name">trace</span>
+          <span class="tut-type-desc">What does this code output?</span>
+        </div>
+        <div class="tut-type-card">
+          <span class="tut-type-icon">⚡</span>
+          <span class="tut-type-name">bug</span>
+          <span class="tut-type-desc">What's wrong — or what does the buggy code produce?</span>
+        </div>
+        <div class="tut-type-card">
+          <span class="tut-type-icon">◻</span>
+          <span class="tut-type-name">fill</span>
+          <span class="tut-type-desc">Complete the missing keyword or function.</span>
+        </div>
+      </div>
+      <button class="tut-next-btn" onclick="nextStep()">Begin training →</button>
+    </div>
+
+    <!-- ── Step 1: Trace ──────────────────────────────────────────────────── -->
+    <div class="tut-step" id="step-1">
+      <div class="tut-guide">
+        <span class="guide-tag">type: trace</span>
+        <p class="guide-text">
+          Read the code top to bottom, line by line, as if you're the computer running it.
+          Each line executes in order. Track which values get assigned to which variables.
+        </p>
+        <p class="guide-text dim">
+          Tip: mentally substitute variable values as you read — replace <code>x</code>
+          with its current value each time you see it.
+        </p>
+      </div>
+      <div class="tut-puzzle-box">
+        <div class="tut-puzzle-meta">
+          <span class="pill pill-lang pill-python">python</span>
+          <span class="pill pill-type">trace</span>
+        </div>
+        <p class="tut-puzzle-q">What does this code print?</p>
+        <pre class="code-block"><code class="language-python">x = 10
+y = 4
+result = x - y
+print(result)</code></pre>
+        <div class="tut-answer-row">
+          <span class="prompt-prefix">→ </span>
+          <input type="text" class="answer-input" id="ans-1" placeholder="type your answer..."
+            autocomplete="off" autocorrect="off" spellcheck="false"
+            onkeydown="if(event.key==='Enter') checkAnswer(1)">
+          <button class="submit-btn" onclick="checkAnswer(1)">enter</button>
+        </div>
+        <div class="tut-feedback" id="fb-1"></div>
+      </div>
+    </div>
+
+    <!-- ── Step 2: Trace (string) ─────────────────────────────────────────── -->
+    <div class="tut-step" id="step-2">
+      <div class="tut-guide">
+        <span class="guide-tag">type: trace</span>
+        <p class="guide-text">
+          Functions are named blocks of code you can call (run) by writing their name followed
+          by parentheses. The value inside the parentheses is passed to the function as input.
+        </p>
+        <p class="guide-text dim">
+          Tip: when you see a function call like <code>greet("World")</code>, jump to the function
+          definition, substitute the argument, and follow what it returns.
+        </p>
+      </div>
+      <div class="tut-puzzle-box">
+        <div class="tut-puzzle-meta">
+          <span class="pill pill-lang pill-python">python</span>
+          <span class="pill pill-type">trace</span>
+        </div>
+        <p class="tut-puzzle-q">What does this code print?</p>
+        <pre class="code-block"><code class="language-python">def greet(name):
+    return "Hello, " + name + "!"
+
+print(greet("World"))</code></pre>
+        <div class="tut-answer-row">
+          <span class="prompt-prefix">→ </span>
+          <input type="text" class="answer-input" id="ans-2" placeholder="type your answer..."
+            autocomplete="off" autocorrect="off" spellcheck="false"
+            onkeydown="if(event.key==='Enter') checkAnswer(2)">
+          <button class="submit-btn" onclick="checkAnswer(2)">enter</button>
+        </div>
+        <div class="tut-feedback" id="fb-2"></div>
+      </div>
+    </div>
+
+    <!-- ── Step 3: Fill ───────────────────────────────────────────────────── -->
+    <div class="tut-step" id="step-3">
+      <div class="tut-guide">
+        <span class="guide-tag">type: fill</span>
+        <p class="guide-text">
+          Fill-in-the-blank puzzles have a <code>_____</code> where a keyword, operator, or
+          built-in function should go. Use context clues — the comment often tells you
+          what the result should be.
+        </p>
+        <p class="guide-text dim">
+          Tip: read the comment first. Work backwards — if the output should be <code>5</code>
+          and the list is <code>[3,1,4,1,5]</code>, what function gives you the largest value?
+        </p>
+      </div>
+      <div class="tut-puzzle-box">
+        <div class="tut-puzzle-meta">
+          <span class="pill pill-lang pill-python">python</span>
+          <span class="pill pill-type">fill</span>
+        </div>
+        <p class="tut-puzzle-q">What built-in function fills the blank?</p>
+        <pre class="code-block"><code class="language-python">nums = [3, 1, 4, 1, 5]
+biggest = _____(nums)
+print(biggest)  # prints 5</code></pre>
+        <div class="tut-answer-row">
+          <span class="prompt-prefix">→ </span>
+          <input type="text" class="answer-input" id="ans-3" placeholder="type your answer..."
+            autocomplete="off" autocorrect="off" spellcheck="false"
+            onkeydown="if(event.key==='Enter') checkAnswer(3)">
+          <button class="submit-btn" onclick="checkAnswer(3)">enter</button>
+        </div>
+        <div class="tut-feedback" id="fb-3"></div>
+      </div>
+    </div>
+
+    <!-- ── Complete ───────────────────────────────────────────────────────── -->
+    <div class="tut-step" id="step-complete">
+      <div class="tut-complete">
+        <p class="tut-complete-icon">✓</p>
+        <p class="tut-complete-title">Training Complete</p>
+        <p class="tut-complete-sub">
+          You've learned all three puzzle types. In ranked mode the clock is running —
+          faster correct answers earn bonus points.
+        </p>
+        <div class="tut-complete-tips">
+          <p class="guide-tag">quick reference</p>
+          <ul>
+            <li><strong>trace</strong> — run the code in your head, find the output</li>
+            <li><strong>bug</strong> — find the error or trace the broken output</li>
+            <li><strong>fill</strong> — read the comment, work out what's missing</li>
+            <li>Wrong answer costs a life in ranked mode — use practice to warm up</li>
+            <li>Combos and streaks multiply your XP</li>
+          </ul>
+        </div>
+        <div class="tut-complete-actions">
+          <a href="/play?lang=all&practice=1" class="continue-btn">Practice round →</a>
+          <a href="/play?lang=all" class="tut-ranked-btn">Ranked mode →</a>
+          <a href="/" class="scores-link">Back to home</a>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- /tut-container -->
+</div><!-- /tut-wrap -->
+
+<script>
+const ANSWERS = {
+  1: ['6'],
+  2: ['hello, world!'],
+  3: ['max'],
+};
+
+const HINTS = {
+  1: 'Hint: x = 10, y = 4. What is 10 − 4?',
+  2: 'Hint: greet("World") returns "Hello, " + "World" + "!". Combine the parts.',
+  3: 'Hint: the comment says the result is 5 — the highest number in the list. What Python built-in finds the largest value?',
+};
+
+const EXPLANATIONS = {
+  1: '<code>result = x - y</code> → <code>result = 10 - 4</code> → <code>6</code>',
+  2: '<code>greet("World")</code> returns <code>"Hello, World!"</code> — string concatenation joins them together.',
+  3: '<code>max(nums)</code> returns the largest element. Python\'s built-ins like <code>max</code>, <code>min</code>, <code>sum</code>, and <code>len</code> are worth memorising.',
+};
+
+let currentStep = 0;
+let attempts = {1: 0, 2: 0, 3: 0};
+
+function checkAnswer(step) {
+  const input = document.getElementById('ans-' + step);
+  const fb = document.getElementById('fb-' + step);
+  const raw = input.value.trim();
+  if (!raw) return;
+
+  attempts[step] = (attempts[step] || 0) + 1;
+  const correct = ANSWERS[step].includes(raw.toLowerCase());
+
+  if (correct) {
+    if (typeof SFX !== 'undefined') SFX.correct();
+    fb.className = 'tut-feedback tut-correct';
+    fb.innerHTML = '✓ Correct! ' + EXPLANATIONS[step];
+    input.disabled = true;
+    document.querySelector('#step-' + step + ' .submit-btn').disabled = true;
+    setTimeout(() => nextStep(), 1800);
+  } else {
+    if (typeof SFX !== 'undefined') SFX.wrong();
+    fb.className = 'tut-feedback tut-wrong';
+    const hint = attempts[step] >= 2 ? ' ' + HINTS[step] : '';
+    fb.textContent = '✗ Not quite.' + hint;
+    input.select();
+  }
+}
+
+function nextStep() {
+  const steps = document.querySelectorAll('.tut-step');
+  const pips = document.querySelectorAll('.tut-step-pip');
+  steps[currentStep].classList.remove('active');
+  if (currentStep < pips.length) pips[currentStep].classList.add('done');
+
+  currentStep++;
+
+  if (currentStep >= steps.length - 1) {
+    // Show completion
+    steps[steps.length - 1].classList.add('active');
+    // Mark tutorial done server-side
+    fetch('/tutorial/complete', {method: 'POST'}).catch(() => {});
+  } else {
+    steps[currentStep].classList.add('active');
+    if (currentStep < pips.length) pips[currentStep].classList.add('active');
+    // Focus the input if present
+    const inp = document.getElementById('ans-' + currentStep);
+    if (inp) setTimeout(() => inp.focus(), 200);
+  }
+  window.scrollTo({top: 0, behavior: 'smooth'});
+}
+</script>
+{% endblock %}

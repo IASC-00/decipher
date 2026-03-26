@@ -1429,3 +1429,136 @@ button.duel-card:hover { transform: translateY(-3px); box-shadow: 0 4px 16px #00
 button.duel-card { all: unset; border: 2px solid #3a4a3a; border-radius: 8px; padding: 12px 10px 10px;
   background: #0d120d; cursor: pointer; transition: transform 0.15s, border-color 0.15s, box-shadow 0.15s;
   text-align: center; position: relative; display: flex; flex-direction: column; align-items: center; gap: 3px; width: 100%; box-sizing: border-box; }
+
+/* ── Tutorial ────────────────────────────────────────────────────────────── */
+.tut-wrap { max-width: 680px; margin: 0 auto; padding: 24px 16px 48px; }
+.tut-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+.tut-label { font-family: 'JetBrains Mono', monospace; font-size: 0.78rem; color: var(--muted); }
+.tut-skip { font-family: 'JetBrains Mono', monospace; font-size: 0.78rem; color: var(--muted); }
+.tut-skip:hover { color: var(--text); }
+
+.tut-steps { display: flex; gap: 8px; margin-bottom: 28px; }
+.tut-step-pip { width: 28px; height: 4px; border-radius: 2px; background: var(--border); transition: background 0.3s; }
+.tut-step-pip.active { background: #39ff14; box-shadow: 0 0 6px #39ff1455; }
+.tut-step-pip.done   { background: #39ff1455; }
+
+.tut-step { display: none; }
+.tut-step.active { display: block; animation: tut-fade 0.25s ease; }
+@keyframes tut-fade { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+.tut-guide {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 3px solid #39ff14;
+  border-radius: 6px;
+  padding: 16px 18px;
+  margin-bottom: 20px;
+}
+.guide-tag {
+  display: inline-block;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.68rem;
+  color: #39ff14;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  margin-bottom: 10px;
+}
+.guide-text { font-size: 0.9rem; color: var(--text); line-height: 1.6; margin-bottom: 8px; }
+.guide-text.dim { color: var(--muted); font-size: 0.84rem; margin-bottom: 0; }
+.guide-text code { background: var(--surface2); padding: 1px 5px; border-radius: 3px; font-size: 0.85em; color: #39ff14; }
+
+.tut-types-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 24px; }
+.tut-type-card {
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 14px 10px;
+  text-align: center;
+  display: flex; flex-direction: column; gap: 5px;
+}
+.tut-type-icon { font-size: 1.4rem; }
+.tut-type-name { font-family: 'JetBrains Mono', monospace; font-size: 0.75rem; color: #39ff14; font-weight: 600; }
+.tut-type-desc { font-size: 0.72rem; color: var(--muted); line-height: 1.4; }
+
+.tut-next-btn {
+  background: #39ff14;
+  color: #080c08;
+  border: none;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.88rem;
+  font-weight: 700;
+  padding: 10px 22px;
+  cursor: pointer;
+  border-radius: 4px;
+  margin-top: 8px;
+  transition: opacity 0.15s;
+}
+.tut-next-btn:hover { opacity: 0.85; }
+
+.tut-puzzle-box {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 20px;
+}
+.tut-puzzle-meta { margin-bottom: 10px; }
+.tut-puzzle-q { font-size: 0.92rem; font-weight: 600; color: var(--text); margin-bottom: 14px; }
+.tut-answer-row { display: flex; align-items: center; gap: 8px; margin-top: 16px; }
+.tut-feedback {
+  margin-top: 12px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.82rem;
+  padding: 8px 12px;
+  border-radius: 4px;
+  display: none;
+}
+.tut-feedback.tut-correct { display: block; background: rgba(57,255,20,0.1); border: 1px solid #39ff1444; color: #39ff14; }
+.tut-feedback.tut-wrong   { display: block; background: rgba(255,80,80,0.08); border: 1px solid rgba(255,80,80,0.25); color: #ff8080; }
+.tut-feedback code { background: rgba(57,255,20,0.15); padding: 1px 4px; border-radius: 2px; }
+
+/* Complete screen */
+.tut-complete { text-align: center; padding: 20px 0 32px; }
+.tut-complete-icon { font-size: 2.8rem; color: #39ff14; margin-bottom: 8px; text-shadow: 0 0 20px #39ff1466; }
+.tut-complete-title { font-size: 1.6rem; font-weight: 700; color: #39ff14; margin-bottom: 10px; }
+.tut-complete-sub { font-size: 0.9rem; color: var(--muted); max-width: 480px; margin: 0 auto 24px; line-height: 1.6; }
+.tut-complete-tips {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 3px solid #39ff14;
+  border-radius: 6px;
+  padding: 16px 20px;
+  text-align: left;
+  max-width: 480px;
+  margin: 0 auto 28px;
+}
+.tut-complete-tips ul { list-style: none; padding: 0; margin: 10px 0 0; }
+.tut-complete-tips li { font-size: 0.85rem; color: var(--text); padding: 5px 0; border-bottom: 1px solid var(--border); line-height: 1.5; }
+.tut-complete-tips li:last-child { border-bottom: none; }
+.tut-complete-tips li::before { content: '// '; color: var(--muted); font-family: 'JetBrains Mono', monospace; }
+.tut-complete-actions { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; margin-top: 8px; }
+.tut-ranked-btn {
+  display: inline-block;
+  border: 1px solid #39ff14;
+  color: #39ff14;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.85rem;
+  padding: 8px 18px;
+  border-radius: 4px;
+  transition: background 0.15s;
+}
+.tut-ranked-btn:hover { background: rgba(57,255,20,0.1); }
+
+/* Tutorial CTA on home page */
+.tutorial-cta {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.8rem;
+  color: var(--muted);
+  margin: 10px 0 4px;
+}
+.tutorial-link { color: #39ff14; border-bottom: 1px solid #39ff1444; }
+.tutorial-link:hover { border-color: #39ff14; }
+
+@media (max-width: 500px) {
+  .tut-types-grid { grid-template-columns: 1fr; }
+  .tut-complete-actions { flex-direction: column; align-items: center; }
+}

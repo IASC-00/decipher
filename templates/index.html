@@ -46,6 +46,13 @@
   </div>
   {% endif %}
 
+  {% if not current_user %}
+  <div class="tutorial-cta">
+    <span class="prompt-arrow">&gt;</span>
+    New here? <a href="/tutorial" class="tutorial-link">Run the training module</a> to learn how to play.
+  </div>
+  {% endif %}
+
   <div class="mode-tabs" id="mode-tabs">
     <button class="mode-tab active" onclick="setMode(0, this)">Ranked</button>
     <button class="mode-tab" onclick="setMode(1, this)">Practice</button>
