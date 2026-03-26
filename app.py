@@ -2078,6 +2078,11 @@ def inject_nav_user():
     return {"nav_username": None, "nav_user_id": None}
 
 
+@app.route("/ping")
+def ping():
+    return "ok", 200
+
+
 @app.route("/manifest.json")
 def manifest():
     return send_from_directory("static", "manifest.json")
