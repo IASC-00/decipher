@@ -794,6 +794,26 @@ def ensure_db():
     )
 
     seed_cards(conn)
+    _patch_puzzles(conn)
+
+
+def _patch_puzzles(conn):
+    """One-time quality fixes for known bad puzzles. Safe to re-run (idempotent)."""
+    fixes = [
+        # Puzzle 58: <b> tag is HTML not CSS; broaden accepted answers
+        (
+            58,
+            "html",
+            "makes it bold|makes text bold|makes the text bold|bold|makes important bold",
+        ),
+    ]
+    for puzzle_id, lang, answers in fixes:
+        db_exec(
+            conn,
+            "UPDATE puzzles SET language=?, answer=? WHERE id=? AND answer NOT LIKE '%|%'",
+            (lang, answers, puzzle_id),
+        )
+    conn.commit()
 
 
 # ── Scoring ───────────────────────────────────────────────────────────────────
@@ -1484,7 +1504,10 @@ def submit():
         return jsonify({"error": "puzzle not found"}), 404
 
     correct_answer = p["answer"].strip()
-    is_correct = user_answer.lower() == correct_answer.lower()
+    # Support pipe-separated alternate answers (e.g. "6|six")
+    accepted_answers = [a.strip().lower() for a in correct_answer.split("|")]
+    primary_answer = accepted_answers[0]
+    is_correct = user_answer.lower() in accepted_answers
 
     points_earned = 0
     if is_correct:
@@ -1578,7 +1601,7 @@ def submit():
         return jsonify(
             {
                 "correct": is_correct,
-                "correct_answer": correct_answer,
+                "correct_answer": primary_answer,
                 "explanation": p["explanation"],
                 "points_earned": points_earned,
                 "lives": 0,
@@ -1600,7 +1623,7 @@ def submit():
     return jsonify(
         {
             "correct": is_correct,
-            "correct_answer": correct_answer,
+            "correct_answer": primary_answer,
             "explanation": p["explanation"],
             "points_earned": points_earned,
             "lives": lives,
@@ -1878,7 +1901,9 @@ def duel_answer():
     ).fetchone()
 
     correct_answer = puzzle["answer"].strip()
-    is_correct = user_answer.lower() == correct_answer.lower()
+    accepted_answers = [a.strip().lower() for a in correct_answer.split("|")]
+    primary_answer = accepted_answers[0]
+    is_correct = user_answer.lower() in accepted_answers
 
     log = duel_state["log"]
 
@@ -1927,7 +1952,7 @@ def duel_answer():
         return jsonify(
             {
                 "correct": is_correct,
-                "correct_answer": correct_answer,
+                "correct_answer": primary_answer,
                 "explanation": puzzle["explanation"],
                 "duel": duel_state,
                 "game_over": True,
@@ -1990,7 +2015,7 @@ def duel_answer():
     return jsonify(
         {
             "correct": is_correct,
-            "correct_answer": correct_answer,
+            "correct_answer": primary_answer,
             "explanation": puzzle["explanation"],
             "duel": duel_state,
             "game_over": game_over,
