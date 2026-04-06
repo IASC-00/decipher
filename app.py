@@ -841,8 +841,8 @@ def _patch_puzzles(conn):
     for puzzle_id, lang, answers in fixes:
         db_exec(
             conn,
-            "UPDATE puzzles SET language=?, answer=? WHERE id=? AND answer NOT LIKE '%|%'",
-            (lang, answers, puzzle_id),
+            "UPDATE puzzles SET language=?, answer=? WHERE id=? AND answer NOT LIKE ?",
+            (lang, answers, puzzle_id, "%|%"),
         )
     conn.commit()
 
