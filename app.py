@@ -793,7 +793,7 @@ def ensure_db():
             token TEXT PRIMARY KEY,
             puzzle_id INTEGER NOT NULL,
             created_by INTEGER,
-            created_at TEXT DEFAULT (datetime('now')),
+            created_at TEXT DEFAULT NOW(),
             uses INTEGER DEFAULT 0
         )
     """,
@@ -801,13 +801,13 @@ def ensure_db():
 
     _ddl(
         conn,
-        """
+        f"""
         CREATE TABLE IF NOT EXISTS classes (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            id {pk},
             code TEXT UNIQUE NOT NULL,
             teacher_id INTEGER NOT NULL REFERENCES users(id),
             name TEXT NOT NULL,
-            created_at TEXT DEFAULT (datetime('now'))
+            created_at TEXT DEFAULT NOW()
         )
     """,
     )
@@ -818,7 +818,7 @@ def ensure_db():
         CREATE TABLE IF NOT EXISTS class_members (
             class_id INTEGER NOT NULL REFERENCES classes(id),
             user_id INTEGER NOT NULL REFERENCES users(id),
-            joined_at TEXT DEFAULT (datetime('now')),
+            joined_at TEXT DEFAULT NOW(),
             PRIMARY KEY (class_id, user_id)
         )
     """,
