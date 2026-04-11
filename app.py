@@ -664,6 +664,7 @@ def ensure_db():
 
     # ── Schema migrations (idempotent) ────────────────────────────────────────
     pk = "SERIAL PRIMARY KEY" if USE_POSTGRES else "INTEGER PRIMARY KEY AUTOINCREMENT"
+    now_fn = "NOW()" if USE_POSTGRES else "datetime('now')"
 
     _ddl(
         conn,
@@ -788,12 +789,12 @@ def ensure_db():
 
     _ddl(
         conn,
-        """
+        f"""
         CREATE TABLE IF NOT EXISTS challenge_links (
             token TEXT PRIMARY KEY,
             puzzle_id INTEGER NOT NULL,
             created_by INTEGER,
-            created_at TEXT DEFAULT NOW(),
+            created_at TEXT DEFAULT ({now_fn}),
             uses INTEGER DEFAULT 0
         )
     """,
@@ -807,18 +808,18 @@ def ensure_db():
             code TEXT UNIQUE NOT NULL,
             teacher_id INTEGER NOT NULL REFERENCES users(id),
             name TEXT NOT NULL,
-            created_at TEXT DEFAULT NOW()
+            created_at TEXT DEFAULT ({now_fn})
         )
     """,
     )
 
     _ddl(
         conn,
-        """
+        f"""
         CREATE TABLE IF NOT EXISTS class_members (
             class_id INTEGER NOT NULL REFERENCES classes(id),
             user_id INTEGER NOT NULL REFERENCES users(id),
-            joined_at TEXT DEFAULT NOW(),
+            joined_at TEXT DEFAULT ({now_fn}),
             PRIMARY KEY (class_id, user_id)
         )
     """,
