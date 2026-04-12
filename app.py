@@ -27,6 +27,7 @@ from flask import (
     session,
     url_for,
 )
+from flask_cors import CORS
 from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
 from werkzeug.security import check_password_hash, generate_password_hash
@@ -35,6 +36,7 @@ DB_PATH = Path.home() / ".decipher" / "decipher.db"
 
 app = Flask(__name__)
 app.secret_key = os.environ.get("SECRET_KEY", "decipher-local-secret-2025")
+CORS(app, origins=["https://decipher-vue.onrender.com"], supports_credentials=True)
 
 limiter = Limiter(
     get_remote_address, app=app, default_limits=[], storage_uri="memory://"
