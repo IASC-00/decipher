@@ -1,0 +1,20 @@
+# Render Blueprint — deploy Decipher (Flask) as a free web service.
+# SQLite is ephemeral on the free plan (self-seeds on each boot via ensure_db()),
+# so no external database is required. Add a Postgres service + DATABASE_URL later
+# if you want scores/accounts to persist across restarts.
+services:
+  - type: web
+    name: decipher
+    runtime: python
+    plan: free
+    branch: master
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn app:app --bind 0.0.0.0:$PORT --workers 2 --timeout 120
+    healthCheckPath: /
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.9
+      - key: SECRET_KEY
+        generateValue: true
+      - key: ALLOWED_ORIGINS
+        value: https://decipher-vue.vercel.app
