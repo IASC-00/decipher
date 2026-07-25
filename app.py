@@ -8,8 +8,6 @@
 # parameters); `random` picks duel cards, not secrets; and 0.0.0.0 is correct
 # inside a container behind a reverse proxy.
 
-import json
-import math
 import os
 import random
 import re
@@ -17,11 +15,6 @@ import secrets
 import sqlite3
 from datetime import datetime, timedelta
 from pathlib import Path
-
-USE_POSTGRES = bool(os.environ.get("DATABASE_URL"))
-if USE_POSTGRES:
-    import psycopg2
-    import psycopg2.extras
 
 from flask import (
     Flask,
@@ -38,6 +31,14 @@ from flask_cors import CORS
 from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
 from werkzeug.security import check_password_hash, generate_password_hash
+
+# Postgres is optional: only imported when DATABASE_URL is set, so a SQLite-only
+# environment does not need psycopg2 installed. Kept BELOW the other imports so
+# it doesn't push them past it and trip E402 — first used in get_db() far below.
+USE_POSTGRES = bool(os.environ.get("DATABASE_URL"))
+if USE_POSTGRES:
+    import psycopg2
+    import psycopg2.extras
 
 DB_PATH = Path.home() / ".decipher" / "decipher.db"
 
