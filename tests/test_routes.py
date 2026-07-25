@@ -14,7 +14,7 @@ from app import app
 @pytest.fixture
 def client():
     app.config["TESTING"] = True
-    app.config["SECRET_KEY"] = "test-secret"
+    app.config["SECRET_KEY"] = "test-secret"  # noqa: S105 - test fixture, not a credential
     with app.test_client() as c:
         yield c
 

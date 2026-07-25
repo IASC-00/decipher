@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
 """Seed the Decipher puzzle database."""
 
+# ruff: noqa: S608
+# The f-string SQL interpolates placeholder tokens from the db compatibility
+# layer, not user values. See ruff.toml.
+
 import json
 import sqlite3
 from pathlib import Path
@@ -1700,7 +1704,7 @@ def seed():
             except Exception as e:
                 try:
                     conn.rollback()
-                except Exception:
+                except Exception:  # noqa: S110 - idempotent seeder: column/table already exists is the expected path
                     pass
                 msg = str(e).lower()
                 if "already exists" not in msg and "duplicate column" not in msg:
@@ -1824,7 +1828,7 @@ def seed():
         try:
             ex("ALTER TABLE puzzles ADD COLUMN grade_band TEXT DEFAULT 'high'")
             conn.commit()
-        except Exception:
+        except Exception:  # noqa: S110 - idempotent seeder: column/table already exists is the expected path
             pass
 
     # Ensure existing puzzles have grade_band set (common path)
@@ -1836,7 +1840,7 @@ def seed():
     except Exception:
         try:
             conn.rollback()
-        except Exception:
+        except Exception:  # noqa: S110 - idempotent seeder: column/table already exists is the expected path
             pass
 
     inserted = 0

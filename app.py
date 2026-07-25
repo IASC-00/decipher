@@ -1,6 +1,13 @@
 #!/usr/bin/env python3
 """Decipher — timed code-reading challenge game."""
 
+# ruff: noqa: S608, S311, S104
+# S608/S311/S104 are false positives here; see ruff.toml for the full reasoning.
+# In short: the f-string SQL interpolates placeholder TOKENS ("?" vs "%s") from
+# the two-database compatibility layer, never user values (those stay bound
+# parameters); `random` picks duel cards, not secrets; and 0.0.0.0 is correct
+# inside a container behind a reverse proxy.
+
 import json
 import math
 import os
@@ -35,8 +42,19 @@ from werkzeug.security import check_password_hash, generate_password_hash
 DB_PATH = Path.home() / ".decipher" / "decipher.db"
 
 app = Flask(__name__)
-app.secret_key = os.environ.get("SECRET_KEY", "decipher-local-secret-2025")
-CORS(app, origins=["https://decipher-vue.onrender.com"], supports_credentials=True)
+_secret = os.environ.get("SECRET_KEY")
+if not _secret:
+    # No secret configured. Fine for local development, never for a deploy.
+    # A per-process random key means sessions simply do not survive a restart,
+    # which is the right failure mode: obvious, and not a shared known value.
+    _secret = secrets.token_hex(32)
+app.secret_key = _secret
+_allowed_origins = os.environ.get("ALLOWED_ORIGINS", "https://decipher-vue.vercel.app")
+CORS(
+    app,
+    origins=[o.strip() for o in _allowed_origins.split(",") if o.strip()],
+    supports_credentials=True,
+)
 
 limiter = Limiter(
     get_remote_address, app=app, default_limits=[], storage_uri="memory://"
@@ -633,7 +651,7 @@ def _ddl(conn, sql):
     except Exception as e:
         try:
             conn.rollback()
-        except Exception:
+        except Exception:  # noqa: S110 - rollback already failing; nothing left to recover
             pass
         msg = str(e).lower()
         if "already exists" not in msg and "duplicate column" not in msg:
@@ -897,7 +915,7 @@ def _patch_puzzles(conn):
     except Exception:
         try:
             conn.rollback()
-        except Exception:
+        except Exception:  # noqa: S110 - rollback already failing; nothing left to recover
             pass
 
 
@@ -2127,7 +2145,7 @@ def inject_nav_user():
             ).fetchone()
             if row:
                 return {"nav_username": row["username"], "nav_user_id": user_id}
-        except Exception:
+        except Exception:  # noqa: S110 - nav falls back to logged-out; never break page render
             pass
     return {"nav_username": None, "nav_user_id": None}
 
