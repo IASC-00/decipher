@@ -30,6 +30,7 @@ from flask import (
 from flask_cors import CORS
 from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
+from limits import parse as parse_limit
 from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.security import check_password_hash, generate_password_hash
 
@@ -71,26 +72,65 @@ limiter = Limiter(
     get_remote_address, app=app, default_limits=[], storage_uri="memory://"
 )
 
-# Failed sign-ins allowed per account, from all addresses together, before that
-# account stops accepting sign-ins until the window runs out. The per-address
-# limit on /login cannot see a guess that arrives from a new address every time.
-# Ten per quarter hour: a four-digit PIN can no longer be run through in a
-# sitting, and a player who mistypes (or whose name someone else is hammering)
-# waits fifteen minutes at most. Players who are already signed in are unaffected.
+# ── Sign-in limits ────────────────────────────────────────────────────────────
+#
+# /login has a per-address limit (on the route). That cannot see a PIN being
+# guessed from a new address every time, so there is a per-account one as well:
+#
+#   * Every address that has never signed in to an account shares ONE allowance
+#     of failed sign-ins for it. Ten per quarter hour: a four-digit PIN can no
+#     longer be run through in a sitting, however many addresses are used.
+#   * An address the account has signed in from before is counted by itself.
+#     Otherwise anyone could lock a named player out by failing on purpose;
+#     this way strangers' failures never close the door on the player's own
+#     usual address. It gets the same allowance, so it is not a free pass.
+#
+# Known addresses are kept in the limiter's memory, like its other counts: gone
+# on restart, forgotten 30 days after the sign-in that noted them. A player
+# signing in from somewhere new while their name is being hammered waits until
+# the quarter hour is up. Players who are already signed in are never affected.
+#
 # The count is checked before a request and added to after it, so a burst can
 # overshoot by the few requests in flight at once (at most the thread count).
 LOGIN_ACCOUNT_LIMIT = "10 per 15 minutes"
+KNOWN_ADDRESS = parse_limit("1 per 30 days")
+
+# What register() accepts as a callsign. Nothing else can belong to an account,
+# so sign-in refuses it without a lookup and without counting it anywhere.
+CALLSIGN = re.compile(r"[A-Za-z0-9_]{3,20}")
+
+
+def _callsign(raw):
+    """The one spelling of a name that sign-in uses for everything: the account
+    lookup, the limiter key and the known-address note. None if it is not a
+    name sign-up would have accepted."""
+    name = raw.strip()
+    return name.lower() if CALLSIGN.fullmatch(name) else None
+
+
+def _login_callsign():
+    return _callsign(request.form.get("username", ""))
+
+
+def _login_name_is_impossible():
+    return _login_callsign() is None
+
+
+def _address_is_known(callsign):
+    return not limiter.limiter.test(
+        KNOWN_ADDRESS, "known-address", callsign, get_remote_address()
+    )
+
+
+def _remember_address(callsign):
+    limiter.limiter.hit(KNOWN_ADDRESS, "known-address", callsign, get_remote_address())
 
 
 def _login_account_key():
-    """Limiter key for the account a sign-in is aimed at.
-
-    Same folding as the lookup in login() (trim, ignore case), so no spelling of
-    a name gets its own count. Callsigns are ASCII and at most 20 characters, so
-    cutting at 64 never merges two real accounts; it only stops very long junk
-    names from being kept whole as keys.
-    """
-    return "account:" + request.form.get("username", "").strip().lower()[:64]
+    callsign = _login_callsign()
+    if _address_is_known(callsign):
+        return f"account:{callsign}:from:{get_remote_address()}"
+    return f"account:{callsign}"
 
 
 def _login_failed(response):
@@ -1513,6 +1553,8 @@ def register():
                     conn.commit()
                     user_id = cur.lastrowid
                 ensure_starter_deck(conn, user_id)
+                if pin_hash:
+                    _remember_address(_callsign(username))
                 session.clear()
                 session["user_id"] = user_id
                 return redirect(url_for("index"))
@@ -1529,21 +1571,25 @@ def register():
     LOGIN_ACCOUNT_LIMIT,
     key_func=_login_account_key,
     methods=["POST"],
+    exempt_when=_login_name_is_impossible,
     deduct_when=_login_failed,
 )
 def login():
     ensure_db()
     error = None
     if request.method == "POST":
-        username = request.form.get("username", "").strip()
+        username = _login_callsign()
         pin = request.form.get("pin", "").strip()
 
-        if not username:
+        if not request.form.get("username", "").strip():
             error = "Callsign required."
+        elif username is None:
+            error = "Unknown callsign."
+            g.login_failed = True
         else:
             conn = get_db()
             user = db_exec(
-                conn, "SELECT * FROM users WHERE LOWER(username)=LOWER(?)", (username,)
+                conn, "SELECT * FROM users WHERE LOWER(username)=?", (username,)
             ).fetchone()
 
             if not user:
@@ -1553,6 +1599,8 @@ def login():
                 error = "Invalid PIN."
                 g.login_failed = True
             else:
+                if user["pin_hash"]:
+                    _remember_address(username)
                 session.clear()
                 session["user_id"] = user["id"]
                 return redirect(url_for("index"))
