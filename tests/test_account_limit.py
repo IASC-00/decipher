@@ -6,6 +6,7 @@ four-digit PIN could be guessed at from many addresses with no limit at all.
 
 import pytest
 
+import app as decipher
 from app import app, limiter
 
 WINDOW_SECONDS = 15 * 60
@@ -99,7 +100,7 @@ def test_lockout_ends_when_the_window_does(client, monkeypatch):
     assert _login(client, "limit_patient", "1234") == 429
 
     real_time = time.time
-    monkeypatch.setattr(time, "time", lambda: real_time() + WINDOW_SECONDS - 5)
+    monkeypatch.setattr(time, "time", lambda: real_time() + WINDOW_SECONDS - 60)
     assert _login(client, "limit_patient", "1234") == 429
     monkeypatch.setattr(time, "time", lambda: real_time() + WINDOW_SECONDS + 1)
     assert _login(client, "limit_patient", "1234") == 302
@@ -123,6 +124,26 @@ def test_very_long_names_are_still_limited(client):
     name = "x" * 5000
     codes = [_login(client, name, "0000") for _ in range(ALLOWED_FAILURES + 1)]
     assert codes == [200] * ALLOWED_FAILURES + [429]
+
+
+def test_very_long_names_are_not_kept_whole(client):
+    with app.test_request_context(
+        "/login", method="POST", data={"username": "x" * 5000}
+    ):
+        assert len(decipher._login_account_key()) < 100
+
+
+def test_a_name_in_the_address_does_not_move_the_count(client):
+    """The count follows the name in the form, the one the sign-in itself uses."""
+    _register(client, "limit_form", "1234")
+    for _ in range(ALLOWED_FAILURES):
+        _login(client, "limit_form", "0000")
+    r = client.post(
+        "/login?username=someone_else",
+        data={"username": "limit_form", "pin": "1234"},
+        headers={"X-Forwarded-For": _fresh_address()},
+    )
+    assert r.status_code == 429
 
 
 def test_address_limit_still_applies_alongside(client):

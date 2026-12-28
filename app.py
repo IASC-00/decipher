@@ -93,10 +93,6 @@ def _login_account_key():
     return "account:" + request.form.get("username", "").strip().lower()[:64]
 
 
-def _login_has_no_name():
-    return not request.form.get("username", "").strip()
-
-
 def _login_failed(response):
     return bool(g.get("login_failed"))
 
@@ -1533,7 +1529,6 @@ def register():
     LOGIN_ACCOUNT_LIMIT,
     key_func=_login_account_key,
     methods=["POST"],
-    exempt_when=_login_has_no_name,
     deduct_when=_login_failed,
 )
 def login():

@@ -13,11 +13,15 @@ import atexit
 import os
 import shutil
 import tempfile
+from pathlib import Path
 
 _home = tempfile.mkdtemp(prefix="decipher-tests-")
 atexit.register(shutil.rmtree, _home, ignore_errors=True)
 
 os.environ["HOME"] = _home
+os.environ["USERPROFILE"] = _home  # where Windows keeps the home folder
+if Path.home() != Path(_home):
+    raise RuntimeError("tests would write to the real home folder; refusing to run")
 os.environ["TRUST_PROXY"] = "1"
 os.environ.setdefault("SECRET_KEY", "test-secret")
 os.environ.pop("DATABASE_URL", None)
