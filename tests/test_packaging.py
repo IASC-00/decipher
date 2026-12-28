@@ -1,5 +1,6 @@
-"""The image is built from this folder: check what goes in."""
+"""The image is built from this folder: check what goes in and which versions."""
 
+import re
 from fnmatch import fnmatch
 from pathlib import Path
 
@@ -58,3 +59,12 @@ def test_everything_the_app_needs_goes_into_the_image():
     for path in needed:
         assert not _ignored(path), f"{path} is needed at runtime but excluded"
 
+
+def test_every_requirement_is_pinned_to_one_version():
+    lines = (ROOT / "requirements.txt").read_text().splitlines()
+    reqs = [ln.strip() for ln in lines if ln.strip() and not ln.strip().startswith("#")]
+    assert len(reqs) >= 5
+    for req in reqs:
+        assert re.fullmatch(r"[A-Za-z0-9_.\-]+==[0-9][A-Za-z0-9.]*", req), (
+            f"not pinned: {req}"
+        )
