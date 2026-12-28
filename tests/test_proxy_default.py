@@ -48,18 +48,29 @@ def _probe(tmp_path, trust_proxy):
         timeout=120,
         check=True,
     )
-    return out.stdout.strip().splitlines()[-1]
+    return out.stdout.strip().splitlines()[-1], out.stderr
+
+
+WARNING = "X-Forwarded-For"
 
 
 def test_forwarded_address_is_ignored_by_default(tmp_path):
     # Six tries, each claiming a different address. Unset, the claim is ignored,
     # all six count against the one real peer, and the sixth is refused.
-    assert _probe(tmp_path, None) == "False [200, 200, 200, 200, 200, 429]"
+    result, log = _probe(tmp_path, None)
+    assert result == "False [200, 200, 200, 200, 200, 429]"
+    # A proxy in front that nobody told the app about would look just like
+    # this, so the log says so, once.
+    assert log.count(WARNING) == 1 and "TRUST_PROXY" in log, log
 
 
 def test_forwarded_address_is_ignored_for_any_value_but_1(tmp_path):
-    assert _probe(tmp_path, "true") == "False [200, 200, 200, 200, 200, 429]"
+    result, log = _probe(tmp_path, "true")
+    assert result == "False [200, 200, 200, 200, 200, 429]"
+    assert log.count(WARNING) == 1
 
 
 def test_forwarded_address_is_used_when_switched_on(tmp_path):
-    assert _probe(tmp_path, "1") == "True [200, 200, 200, 200, 200, 200]"
+    result, log = _probe(tmp_path, "1")
+    assert result == "True [200, 200, 200, 200, 200, 200]"
+    assert WARNING not in log

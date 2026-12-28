@@ -52,7 +52,8 @@ app = Flask(__name__)
 # Opt-in: the header is only believed when TRUST_PROXY=1 is set, which the deploy
 # does for the container behind Caddy. Anywhere the app can be reached directly the
 # header is whatever the visitor typed, so the default is to ignore it.
-if os.environ.get("TRUST_PROXY", "0") == "1":
+TRUST_PROXY = os.environ.get("TRUST_PROXY", "0") == "1"
+if TRUST_PROXY:
     app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1)
 _secret = os.environ.get("SECRET_KEY")
 if not _secret:
@@ -71,6 +72,27 @@ CORS(
 limiter = Limiter(
     get_remote_address, app=app, default_limits=[], storage_uri="memory://"
 )
+
+_proxy_warning_sent = False
+
+
+@app.before_request
+def _warn_about_an_untrusted_proxy():
+    """Say so, once, if there seems to be a proxy the app was not told about.
+
+    A forwarded address arriving while TRUST_PROXY is off usually means a proxy
+    sits in front and every visitor is being counted as that one proxy.
+    """
+    global _proxy_warning_sent
+    if TRUST_PROXY or _proxy_warning_sent or "X-Forwarded-For" not in request.headers:
+        return
+    _proxy_warning_sent = True
+    app.logger.warning(
+        "X-Forwarded-For received but TRUST_PROXY is not 1: the header is ignored, "
+        "so behind a proxy all visitors share one rate-limit count. Set "
+        "TRUST_PROXY=1 only if a proxy you run is the only way to reach this app."
+    )
+
 
 # ── Sign-in limits ────────────────────────────────────────────────────────────
 #
