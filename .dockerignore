@@ -1,39 +1,20 @@
-# Kept out of the image: the image needs app.py, seed.py, schema.sql,
-# requirements.txt, templates/ and static/, and nothing else.
+# Only what the app runs on goes into the image. Everything is left out first,
+# then the needed files are let back in, so a stray .env, database copy, key,
+# handoff note or test folder can never ride along by accident.
+#
+# Adding a new file the app needs at runtime? Add it here too
+# (tests/test_packaging.py fails until you do).
+*
+!requirements.txt
+!app.py
+!seed.py
+!schema.sql
+!templates
+!static
 
-# Version history and CI
-.git
-.gitignore
-.github
-
-# Secrets. The live values come from the container's environment, never a file.
-.env
-.env.*
-**/.env
-**/.env.*
-
-# Databases. The live one sits on its own volume, outside the image.
-**/*.db
-**/*.db-journal
-**/*.db-wal
-**/*.db-shm
-**/*.sqlite
-**/*.sqlite3
-
-# Caches and local environments
+# Never, even inside the folders let back in above.
 **/__pycache__
 **/*.pyc
-.pytest_cache
-.ruff_cache
-.mypy_cache
-.venv
-venv
-
-# Tests
-tests
-
-# Handoff files, notes and other documents
-*.md
-HANDOFF*
-SESSION_*
-NOTES*
+**/.env
+**/.env.*
+**/*.db
