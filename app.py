@@ -47,9 +47,11 @@ app = Flask(__name__)
 # Behind Caddy every request arrives from the proxy container's address, so without
 # this the login limiter below is one bucket for ALL visitors: five wrong PINs from
 # anyone locked everyone out for ten seconds, and the attacker was never singled
-# out. Caddy sets X-Forwarded-For itself; trust exactly one hop. Set TRUST_PROXY=0
-# only when the app is reachable directly (then the header could be forged).
-if os.environ.get("TRUST_PROXY", "1") == "1":
+# out. Caddy sets X-Forwarded-For itself; trust exactly one hop.
+# Opt-in: the header is only believed when TRUST_PROXY=1 is set, which the deploy
+# does for the container behind Caddy. Anywhere the app can be reached directly the
+# header is whatever the visitor typed, so the default is to ignore it.
+if os.environ.get("TRUST_PROXY", "0") == "1":
     app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1)
 _secret = os.environ.get("SECRET_KEY")
 if not _secret:
