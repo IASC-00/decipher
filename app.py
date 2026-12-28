@@ -1014,7 +1014,9 @@ def update_game_session(conn, session_id, score_delta, correct_delta):
     conn.commit()
 
 
-def end_game_session(conn, session_id, user_id=None, grade_band="all"):
+def end_game_session(conn, session_id, user_id=None, grade_band="all", ranked=True):
+    """Close a play-through. Only ranked ones go on the high-score table: a
+    practice session has endless lives, so it would always outlast a ranked one."""
     db_exec(
         conn,
         "UPDATE sessions SET ended_at=? WHERE id=?",
@@ -1025,20 +1027,20 @@ def end_game_session(conn, session_id, user_id=None, grade_band="all"):
     accuracy = (
         round(row["correct"] / row["puzzles_done"] * 100) if row["puzzles_done"] else 0
     )
-    # Save to high scores
-    db_exec(
-        conn,
-        "INSERT INTO high_scores (score, puzzles_done, accuracy, achieved_at, user_id, grade_band) VALUES (?,?,?,?,?,?)",
-        (
-            row["score"],
-            row["puzzles_done"],
-            accuracy,
-            datetime.now().isoformat(),
-            user_id,
-            grade_band,
-        ),
-    )
-    conn.commit()
+    if ranked:
+        db_exec(
+            conn,
+            "INSERT INTO high_scores (score, puzzles_done, accuracy, achieved_at, user_id, grade_band) VALUES (?,?,?,?,?,?)",
+            (
+                row["score"],
+                row["puzzles_done"],
+                accuracy,
+                datetime.now().isoformat(),
+                user_id,
+                grade_band,
+            ),
+        )
+        conn.commit()
     return row, accuracy
 
 
@@ -1615,7 +1617,9 @@ def puzzle():
         user = get_current_user(conn)
         user_id = user["id"] if user else None
         last_puzzle_id = session.get("last_puzzle_id")
-        row, accuracy = end_game_session(conn, sid, user_id=user_id, grade_band=grade)
+        row, accuracy = end_game_session(
+            conn, sid, user_id=user_id, grade_band=grade, ranked=not practice
+        )
         session.pop("game_id", None)
         session["combo"] = 0  # reset combo on completion
         return render_template(
@@ -1747,7 +1751,11 @@ def submit():
         user_id = current_user["id"] if current_user else None
         grade_band = session.get("grade", "all")
         row, accuracy = end_game_session(
-            conn, sid, user_id=user_id, grade_band=grade_band
+            conn,
+            sid,
+            user_id=user_id,
+            grade_band=grade_band,
+            ranked=not session.get("practice", False),
         )
         sess_achievements = check_session_achievements(
             conn, sid, row, accuracy, user_id=user_id
