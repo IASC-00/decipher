@@ -1,0 +1,39 @@
+# Kept out of the image: the image needs app.py, seed.py, schema.sql,
+# requirements.txt, templates/ and static/, and nothing else.
+
+# Version history and CI
+.git
+.gitignore
+.github
+
+# Secrets. The live values come from the container's environment, never a file.
+.env
+.env.*
+**/.env
+**/.env.*
+
+# Databases. The live one sits on its own volume, outside the image.
+**/*.db
+**/*.db-journal
+**/*.db-wal
+**/*.db-shm
+**/*.sqlite
+**/*.sqlite3
+
+# Caches and local environments
+**/__pycache__
+**/*.pyc
+.pytest_cache
+.ruff_cache
+.mypy_cache
+.venv
+venv
+
+# Tests
+tests
+
+# Handoff files, notes and other documents
+*.md
+HANDOFF*
+SESSION_*
+NOTES*
