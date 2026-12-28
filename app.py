@@ -30,6 +30,7 @@ from flask import (
 from flask_cors import CORS
 from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
+from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.security import check_password_hash, generate_password_hash
 
 # Postgres is optional: only imported when DATABASE_URL is set, so a SQLite-only
@@ -43,6 +44,13 @@ if USE_POSTGRES:
 DB_PATH = Path.home() / ".decipher" / "decipher.db"
 
 app = Flask(__name__)
+# Behind Caddy every request arrives from the proxy container's address, so without
+# this the login limiter below is one bucket for ALL visitors: five wrong PINs from
+# anyone locked everyone out for ten seconds, and the attacker was never singled
+# out. Caddy sets X-Forwarded-For itself; trust exactly one hop. Set TRUST_PROXY=0
+# only when the app is reachable directly (then the header could be forged).
+if os.environ.get("TRUST_PROXY", "1") == "1":
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1)
 _secret = os.environ.get("SECRET_KEY")
 if not _secret:
     # No secret configured. Fine for local development, never for a deploy.
@@ -1429,6 +1437,8 @@ def index():
 
 
 @app.route("/register", methods=["GET", "POST"])
+# Every registration is a database row; 30 in a burst all succeeded before this.
+@limiter.limit("10 per hour", methods=["POST"])
 def register():
     ensure_db()
     error = None
