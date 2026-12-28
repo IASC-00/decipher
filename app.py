@@ -69,6 +69,36 @@ limiter = Limiter(
     get_remote_address, app=app, default_limits=[], storage_uri="memory://"
 )
 
+# Failed sign-ins allowed per account, from all addresses together, before that
+# account stops accepting sign-ins until the window runs out. The per-address
+# limit on /login cannot see a guess that arrives from a new address every time.
+# Ten per quarter hour: a four-digit PIN can no longer be run through in a
+# sitting, and a player who mistypes (or whose name someone else is hammering)
+# waits fifteen minutes at most. Players who are already signed in are unaffected.
+# The count is checked before a request and added to after it, so a burst can
+# overshoot by the few requests in flight at once (at most the thread count).
+LOGIN_ACCOUNT_LIMIT = "10 per 15 minutes"
+
+
+def _login_account_key():
+    """Limiter key for the account a sign-in is aimed at.
+
+    Same folding as the lookup in login() (trim, ignore case), so no spelling of
+    a name gets its own count. Callsigns are ASCII and at most 20 characters, so
+    cutting at 64 never merges two real accounts; it only stops very long junk
+    names from being kept whole as keys.
+    """
+    return "account:" + request.form.get("username", "").strip().lower()[:64]
+
+
+def _login_has_no_name():
+    return not request.form.get("username", "").strip()
+
+
+def _login_failed(response):
+    return bool(g.get("login_failed"))
+
+
 # Game constants
 LIVES_PER_SESSION = 3
 TIME_LIMIT = 60  # seconds per puzzle before auto-fail
@@ -1492,6 +1522,16 @@ def register():
 
 @app.route("/login", methods=["GET", "POST"])
 @limiter.limit("20 per minute; 5 per 10 seconds", methods=["POST"])
+# Checked before the PIN is looked at, counted only after a failed sign-in. A name
+# with no account is counted exactly like a real one, so the limit does not show
+# which names exist.
+@limiter.limit(
+    LOGIN_ACCOUNT_LIMIT,
+    key_func=_login_account_key,
+    methods=["POST"],
+    exempt_when=_login_has_no_name,
+    deduct_when=_login_failed,
+)
 def login():
     ensure_db()
     error = None
@@ -1509,8 +1549,10 @@ def login():
 
             if not user:
                 error = "Unknown callsign."
+                g.login_failed = True
             elif user["pin_hash"] and not check_password_hash(user["pin_hash"], pin):
                 error = "Invalid PIN."
+                g.login_failed = True
             else:
                 session.clear()
                 session["user_id"] = user["id"]
